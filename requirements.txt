@@ -11,3 +11,9 @@ pydantic
 pydantic-settings
 python-multipart
 xgboost
+redis
+schedule
+requests
+shap
+torch
+torch-geometric

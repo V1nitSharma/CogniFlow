@@ -2,7 +2,17 @@ from sqlalchemy.orm import Session
 from backend.core.agents.demand_agent import DemandAgent
 from backend.core.agents.inventory_agent import InventoryAgent
 from backend.core.agents.recommendation_agent import RecommendationAgent
+from backend.core.agents.anomaly_agent import AnomalyAgent
 from backend.infra.cache.cache_service import market_cache
+from backend.data_layer.database.models import Product, PipelineRun
+from backend.utils.agent_status import agent_state_store
+import uuid
+import time
+import logging
+import traceback
+import asyncio
+
+logger = logging.getLogger(__name__)
 
 class CogniFlowOrchestrator:
     def __init__(self, db: Session):
@@ -10,33 +20,99 @@ class CogniFlowOrchestrator:
         self.demand_agent = DemandAgent(db)
         self.inventory_agent = InventoryAgent()
         self.recommendation_agent = RecommendationAgent(db)
+        self.anomaly_agent = AnomalyAgent(db)
 
-    async def run_analysis(self, product_id: int):
-        # --- NEW: CHECK THE SHELF FIRST ---
-        cached_data = market_cache.get(product_id)
-        if cached_data:
-            print(f"⚡ Cache Hit: Returning stored data for Product {product_id}")
-            return cached_data
+    async def run_analysis(self, product_id: int, granularity: str = "daily"):
+        pipeline_id = str(uuid.uuid4())
+        start_time = time.time()
+        logger.info(f"🚀 Starting analysis [{pipeline_id}] for Product ID: {product_id}")
+        
+        # 1. Validate product
+        product_meta = self.db.query(Product).filter(Product.product_id == product_id).first()
+        if not product_meta:
+            return {"error": f"Product {product_id} not found", "status": "error"}
 
-        # --- IF NOT IN CACHE, RUN THE AGENTS ---
-        forecast = self.demand_agent.get_forecast(product_id)
-        if "error" in forecast:
-            return forecast
+        cached_data = market_cache.get(f"product:{product_id}")
+        cached_insights = cached_data.get("insights", {}) if cached_data else {}
 
-        inventory = self.inventory_agent.get_decision(forecast["forecasted_demand"])
-        recommendations = self.recommendation_agent.get_suggestions(product_id)
+        agent_results = {}
+        pipeline_report = {}
+        
+        # Helper to run agent with self-healing (Async/Non-blocking)
+        async def run_agent(name, agent_func, *args, fallback=None):
+            try:
+                # Run synchronous agent function in a separate thread to avoid blocking the event loop
+                result = await asyncio.to_thread(agent_func, *args)
+                pipeline_report[name] = "ok"
+                return result
+            except Exception as e:
+                tb = traceback.format_exc()
+                logger.error(f"Agent {name} failed: {e}\n{tb}")
+                pipeline_report[name] = f"error: {str(e)}"
+                agent_results[f"{name}_traceback"] = tb
+                agent_state_store.update(name, "error", error=str(e))
+                # Fallback to cache or default
+                if fallback:
+                    pipeline_report[name] += " (fallback used)"
+                    return fallback
+                return {"status": "error", "message": str(e)}
 
+        # 2. Sequential execution with status updates (Now Non-Blocking)
+        forecast = await run_agent("Demand", self.demand_agent.get_forecast, product_id, granularity, 
+                             fallback=cached_insights.get("demand"))
+        
+        inventory = await run_agent("Inventory", self.inventory_agent.get_decision, 
+                               forecast.get("forecasted_demand", 0), 
+                               forecast.get("historical_avg", 0),
+                               fallback=cached_insights.get("inventory"))
+        
+        recommendations = await run_agent("Recommendation", self.recommendation_agent.get_suggestions, product_id,
+                                     fallback=cached_insights.get("suggestions"))
+        
+        anomaly = await run_agent("Anomaly", self.anomaly_agent.detect_anomalies, product_id,
+                            fallback=cached_insights.get("anomaly"))
+
+        duration_ms = int((time.time() - start_time) * 1000)
+        
         report = {
+            "pipeline_id": pipeline_id,
             "product_id": product_id,
+            "product_name": product_meta.product_name,
+            "duration_ms": duration_ms,
             "insights": {
                 "demand": forecast,
                 "inventory": inventory,
-                "suggestions": recommendations
+                "suggestions": recommendations,
+                "anomaly": anomaly
             },
-            "status": "success"
+            "agents": pipeline_report,
+            "status": "partial" if any("error" in s for s in pipeline_report.values()) else "success"
         }
 
-        # --- NEW: SAVE TO SHELF FOR NEXT TIME ---
-        market_cache.set(product_id, report)
-        
+        # 3. Store in DB and Cache
+        try:
+            # Combine agent errors and tracebacks into a single log for the DB
+            error_details = []
+            for k, v in pipeline_report.items():
+                if "error" in v:
+                    tb = agent_results.get(f"{k}_traceback", "No traceback available")
+                    error_details.append(f"AGENT: {k}\nSUMMARY: {v}\nTRACEBACK:\n{tb}\n{'='*40}")
+            
+            full_error_log = "\n".join(error_details)
+            
+            new_run = PipelineRun(
+                pipeline_id=pipeline_id,
+                duration_ms=duration_ms,
+                status=report["status"],
+                error_log=full_error_log if full_error_log else None,
+                report=report
+            )
+            self.db.add(new_run)
+            self.db.commit()
+            market_cache.set(f"product:{product_id}", report)
+        except Exception as e:
+            logger.error(f"Failed to log pipeline run: {e}")
+            self.db.rollback()
+
+        logger.info(f"✅ Analysis complete [{pipeline_id}] in {duration_ms}ms")
         return report

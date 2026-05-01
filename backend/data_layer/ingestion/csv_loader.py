@@ -19,10 +19,14 @@ def load_instacart_data(order_products_path: str, products_path: str, aisles_pat
         merged_df = df_orders.merge(df_prods, on='product_id')
         merged_df = merged_df.merge(df_aisles, on='aisle_id')
 
-        print(f"Processing {len(merged_df)} records...")
+        print("Aggregating quantities sold by product...")
+        # NEW: Aggregate by product_id and aisle to get real quantity
+        agg_df = merged_df.groupby(['product_id', 'aisle']).size().reset_index(name='quantity_sold')
+
+        print(f"Processing {len(agg_df)} aggregated records...")
         
         # 3. Insert into Database
-        for _, row in merged_df.iterrows():
+        for _, row in agg_df.iterrows():
             # Generate a consistent price based on product_id (e.g., between $2 and $50)
             np.random.seed(int(row['product_id']))
             generated_price = round(np.random.uniform(2.0, 50.0), 2)
@@ -30,14 +34,14 @@ def load_instacart_data(order_products_path: str, products_path: str, aisles_pat
             sale = Sales(
                 product_id=int(row['product_id']),
                 date=datetime.date.today(), 
-                quantity_sold=1,
+                quantity_sold=int(row['quantity_sold']),
                 unit_price=generated_price,
                 category=row['aisle'] # This is the real category
             )
             db.add(sale)
         
         db.commit()
-        print(f"Successfully ingested {len(merged_df)} records with real categories!")
+        print(f"Successfully ingested {len(agg_df)} aggregated records with real categories!")
     except Exception as e:
         print(f"Error during ingestion: {e}")
         db.rollback()
