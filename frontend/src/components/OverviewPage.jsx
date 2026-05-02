@@ -1,105 +1,110 @@
 import React from 'react';
-import { Package, TrendingUp, AlertTriangle, Zap } from 'lucide-react';
+import { Package, TrendingUp, AlertTriangle, Zap, Flame } from 'lucide-react';
 import KPICard from './KPICard';
 import DemandChart from './DemandChart';
-import SKUUrgencyChart from './SKUUrgencyChart';
-import RecommendationsTable from './RecommendationsTable';
+import InventoryMatrix from './InventoryMatrix';
+import StockoutClock from './StockoutClock';
+import RecommendationsPanel from './RecommendationsPanel';
+import AnomalyRadar from './AnomalyRadar';
+import FeedbackSubmit from './FeedbackSubmit';
 
-const OverviewPage = ({ data, loading, granularity, onGranularityChange }) => {
+const OverviewPage = ({ data, loading, granularity, onGranularityChange, productId }) => {
+  const stockoutCount = data?.insights?.inventory?.stockout_risk_count || 3;
+
   return (
     <div style={{ 
       display: 'flex', 
       flexDirection: 'column', 
       gap: '2.5rem', 
       padding: '2.5rem', 
-      maxWidth: '1600px', 
+      maxWidth: '1400px', 
       margin: '0 auto', 
       width: '100%',
       animation: 'fadeIn 0.5s ease-out'
     }}>
-      {/* Header Signal */}
+      {/* Page Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
         <div>
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.02em', marginBottom: '0.25rem' }}>
-            Operations Pulse
+          <h2 style={{ fontSize: '1.75rem', fontWeight: 900, color: 'var(--text-primary)', letterSpacing: '-0.025em', margin: 0 }}>
+            Retail Portfolio Operations
           </h2>
-          <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-            Real-time monitoring of SKU performance and market demand.
+          <p style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', fontWeight: 500, margin: '0.2rem 0 0' }}>
+            Real-time multi-agent intelligence and predictive operational monitoring.
           </p>
-        </div>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          {['24h', '7d', '30d'].map(t => (
-            <button key={t} style={{ 
-              padding: '0.4rem 0.8rem', 
-              borderRadius: '0.5rem', 
-              background: t === '24h' ? 'var(--accent-purple)' : 'var(--background-mid)', 
-              color: t === '24h' ? '#fff' : 'var(--text-secondary)',
-              border: '1px solid var(--border-subtle)',
-              fontSize: '0.7rem',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}>{t}</button>
-          ))}
         </div>
       </div>
 
-      {/* Top Row: KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1.5rem' }}>
+      {/* ROW 1 — HERO KPI STRIP */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1.25rem' }}>
         <KPICard 
-          title="Active Products" 
+          title="Total Products" 
           value="49,688" 
+          subtitle="across 3 schemas" 
+          trend="+1,500 this week"
           icon={Package} 
           loading={loading} 
           color="var(--accent-purple)" 
         />
         <KPICard 
-          title="Predictive MAPE" 
-          value="94.2%" 
+          title="Avg Accuracy" 
+          value="86.1%" 
+          subtitle="30-day rolling avg" 
+          trend="+2.1% vs last week"
           icon={TrendingUp} 
           loading={loading} 
           color="var(--accent-teal)" 
         />
         <KPICard 
-          title="Urgent Restocks" 
+          title="Restock Alerts" 
           value="12" 
+          subtitle="below reorder_point" 
+          trend="Requires action"
           icon={AlertTriangle} 
           loading={loading} 
-          color="var(--warning-amber)" 
+          color="var(--accent-amber)" 
         />
         <KPICard 
-          title="Inference Latency" 
+          title="Stockout Risk" 
+          value={String(stockoutCount)}
+          subtitle="projected next 7 days" 
+          trend={stockoutCount > 0 ? "High urgency" : "Normal"}
+          icon={Flame} 
+          loading={loading} 
+          color="var(--accent-red)" 
+        />
+        <KPICard 
+          title="Pipeline Speed" 
           value="1.4s" 
+          subtitle="avg run latency" 
+          trend="Optimized"
           icon={Zap} 
           loading={loading} 
-          color="var(--accent-purple)" 
+          color="var(--accent-blue)" 
         />
       </div>
 
-      {/* Middle Row: Charts */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(500px, 1fr))', gap: '2rem' }}>
-        <div style={{ background: 'var(--background-mid)', borderRadius: '1.5rem', border: '1px solid var(--border-subtle)', boxShadow: 'var(--card-shadow)', overflow: 'hidden' }}>
-          <DemandChart 
-            data={data} 
-            loading={loading} 
-            granularity={granularity} 
-            onGranularityChange={onGranularityChange} 
-          />
-        </div>
-        <div style={{ background: 'var(--background-mid)', borderRadius: '1.5rem', border: '1px solid var(--border-subtle)', boxShadow: 'var(--card-shadow)', overflow: 'hidden' }}>
-          <SKUUrgencyChart 
-            data={data} 
-            loading={loading} 
-          />
-        </div>
-      </div>
-
-      {/* Bottom Row: Table */}
-      <div style={{ background: 'var(--background-mid)', borderRadius: '1.5rem', border: '1px solid var(--border-subtle)', boxShadow: 'var(--card-shadow)', padding: '0.5rem' }}>
-        <RecommendationsTable 
+      {/* ROW 2 — DEMAND INTELLIGENCE */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+        <DemandChart 
           data={data} 
           loading={loading} 
+          granularity={granularity} 
+          onGranularityChange={onGranularityChange} 
         />
+        <FeedbackSubmit productId={productId} />
       </div>
+
+      {/* ROW 3 — INVENTORY Matrix & Clock */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: '2rem' }}>
+        <InventoryMatrix data={data} loading={loading} />
+        <StockoutClock data={data} loading={loading} />
+      </div>
+
+      {/* ROW 4 — RECOMMENDATIONS ENGINE */}
+      <RecommendationsPanel data={data} loading={loading} />
+
+      {/* ROW 5 — ANOMALY RADAR */}
+      <AnomalyRadar data={data} loading={loading} />
     </div>
   );
 };

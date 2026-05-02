@@ -6,20 +6,39 @@ logger = logging.getLogger(__name__)
 
 class SchemaService:
     @staticmethod
-    def get_column(db: Session, table_name: str, logical_name: str) -> str:
+    def get_column(db: Session, table_name: str, logical_name: str):
         """
         Retrieves the physical column name for a given logical name.
         Defaults to logical_name if no mapping is found.
         """
+        from backend.data_layer.database import models
+        from sqlalchemy import inspect
+
+        model_map = {
+            "sales": models.Sales,
+            "products": models.Product,
+            "features": models.ProductFeatures,
+            "forecast_history": models.ForecastHistory
+        }
+        model = model_map.get(table_name)
+        if model is None:
+            return logical_name
+
+        VALID_COLUMNS = [c.key for c in inspect(model).mapper.columns]
+
         mapping = db.query(SchemaRegistry).filter(
             SchemaRegistry.table_name == table_name,
             SchemaRegistry.mapped_to == logical_name
         ).first()
-        
-        if mapping:
-            return mapping.column_name
-        
-        return logical_name
+
+        mapped = mapping.column_name if mapping else logical_name
+
+        if mapped not in VALID_COLUMNS:
+            if logical_name in VALID_COLUMNS:
+                return logical_name
+            return None
+
+        return mapped
 
     @staticmethod
     def register_mapping(db: Session, table_name: str, mapping: dict):

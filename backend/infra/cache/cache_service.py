@@ -35,7 +35,10 @@ class CogniCache:
             except Exception as e:
                 _redis_available = False
                 self.redis_client = None
-                logging.warning(f"Redis unavailable at {redis_url} ({e}). Falling back to memory cache.")
+                if "localhost:6379" in redis_url:
+                    logging.info(f"Redis unavailable at {redis_url} ({e}). Falling back to memory cache.")
+                else:
+                    logging.warning(f"Redis unavailable at {redis_url} ({e}). Falling back to memory cache.")
         elif _redis_available is True:
             # Re-initialize if already known to be available
             redis_url = os.getenv("REDIS_URL", "redis://localhost:6379/0")

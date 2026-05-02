@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
-import { useUploadCSV, useConfirmMapping } from '../hooks/useApi';
+import { useUploadCSV, useConfirmMapping, useAnalyzeCSV } from '../hooks/useApi';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Upload, CheckCircle, Database, ArrowRight, AlertCircle, Loader2 } from 'lucide-react';
 
@@ -14,9 +14,11 @@ const CSVUploadModal = ({ isOpen, onClose }) => {
   const [mapping, setMapping] = useState({});
   const [missingRequired, setMissingRequired] = useState([]);
   const [errorMessage, setErrorMessage] = useState('');
+  const [analysisResult, setAnalysisResult] = useState(null);
 
   const uploadCSV = useUploadCSV();
   const confirmMapping = useConfirmMapping();
+  const analyzeCSV = useAnalyzeCSV();
 
   const onDrop = useCallback(async (acceptedFiles) => {
     const uploadedFile = acceptedFiles[0];
@@ -31,11 +33,19 @@ const CSVUploadModal = ({ isOpen, onClose }) => {
       setMapping(data.suggested_mapping);
       setPreviewData(data.preview_data);
       setMissingRequired(data.missing_required);
+      
+      try {
+        const analyzeRes = await analyzeCSV.mutateAsync(uploadedFile);
+        setAnalysisResult(analyzeRes);
+      } catch (err) {
+        console.error('Analysis failed', err);
+      }
+      
       setStep(2);
     } catch (error) {
       setErrorMessage(error.response?.data?.detail || 'Failed to parse CSV. Please ensure it is a valid format.');
     }
-  }, [uploadCSV]);
+  }, [uploadCSV, analyzeCSV]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -138,6 +148,18 @@ const CSVUploadModal = ({ isOpen, onClose }) => {
 
           {step === 2 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+              {analysisResult && analysisResult.is_sales_data === false && (
+                <div style={{ background: '#fffbeb', color: '#b45309', padding: '1rem', borderRadius: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.75rem', border: '1px solid #fef3c7' }}>
+                  <AlertCircle size={18} />
+                  <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>This file doesn't look like sales data. Proceed anyway?</span>
+                </div>
+              )}
+              {analysisResult && analysisResult.is_instacart_format === true && (
+                <div style={{ background: '#f0fdf4', color: '#15803d', padding: '1rem', borderRadius: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.75rem', border: '1px solid #dcfce7' }}>
+                  <CheckCircle size={18} />
+                  <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>This looks like Instacart-format data. The model was trained on this schema — your results will be highly accurate.</span>
+                </div>
+              )}
               <div style={{ background: '#fff', borderRadius: '1rem', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
                 <div style={{ padding: '1.25rem', borderBottom: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <Database size={18} color="#0ea5e9" />

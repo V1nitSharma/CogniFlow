@@ -14,7 +14,7 @@ class AnomalyAgent:
     def __init__(self, db: Session):
         self.db = db
 
-    def detect_anomalies(self, product_id: int):
+    def detect_anomalies(self, product_id: int, run_id=None):
         """
         Detects if recent sales for a product are anomalous with status reporting.
         """
@@ -24,6 +24,10 @@ class AnomalyAgent:
         try:
             # 1. Fetch historical sales using dynamic columns
             col_id = schema_service.get_column(self.db, "sales", "product_id")
+            if col_id is None:
+                agent_state_store.update("Anomaly", "idle", int((time.time() - start_time) * 1000))
+                return {"is_anomaly": False, "score": 0.0, "message": "Unmapped columns skipped"}
+                
             query = self.db.query(Sales).filter(getattr(Sales, col_id) == product_id).all()
             
             if len(query) < 10:
@@ -46,12 +50,30 @@ class AnomalyAgent:
             duration_ms = int((time.time() - start_time) * 1000)
             agent_state_store.update("Anomaly", "idle", duration_ms)
 
-            return {
+            import json
+            import uuid
+            from backend.data_layer.database.models import AgentMemory
+
+            out_dict = {
                 "product_id": product_id,
                 "is_anomaly": is_anomaly,
                 "anomaly_score": float(score[0]),
                 "status": "High" if is_anomaly else "Normal"
             }
+            run_id_val = uuid.UUID(run_id) if isinstance(run_id, str) else (run_id if run_id else uuid.uuid4())
+            memory_entry = AgentMemory(
+                agent_name="Anomaly",
+                run_id=run_id_val,
+                input_summary=json.dumps({"product_id": product_id}),
+                output_summary=json.dumps(out_dict),
+                confidence_score=1.0,
+                was_correct=True,
+                correction_note="Anomaly check complete"
+            )
+            self.db.add(memory_entry)
+            self.db.commit()
+
+            return out_dict
         except Exception as e:
             logger.error(f"Anomaly Agent Error: {e}")
             agent_state_store.update("Anomaly", "error", error=str(e))

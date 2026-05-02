@@ -83,3 +83,16 @@ export const useConfirmMapping = () => {
     }
   });
 };
+
+export const useAnalyzeCSV = () => {
+  return useMutation({
+    mutationFn: async (file) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const { data } = await api.post('/analyze-csv', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      return data;
+    }
+  });
+};

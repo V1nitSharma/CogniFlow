@@ -1,109 +1,142 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Zap, CheckCircle, Loader2 } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Zap, CheckCircle, RefreshCw } from 'lucide-react';
 
-const steps = [
-  { id: 'scout', label: 'Scout Agent' },
-  { id: 'demand', label: 'Demand Forecaster' },
-  { id: 'inventory', label: 'Inventory Optimizer' },
-  { id: 'recommend', label: 'Recommendation GNN' },
-  { id: 'anomaly', label: 'Anomaly Detector' }
-];
-
-const PipelineRunner = ({ onTrigger }) => {
+const PipelineRunner = ({ productId }) => {
   const [isRunning, setIsRunning] = useState(false);
-  const [currentStep, setCurrentStep] = useState(-1);
+  const [step, setStep] = useState(0);
+  const [completed, setCompleted] = useState(false);
+  const queryClient = useQueryClient();
 
-  const startPipeline = async () => {
-    if (isRunning) return;
-    setIsRunning(true);
-    setCurrentStep(0);
-    
-    // Trigger actual API call
-    if (onTrigger) onTrigger();
+  const steps = [
+    { label: 'Scout Data Source Check', duration: '0.2s' },
+    { label: 'Demand Forecast Modeling', duration: '0.4s' },
+    { label: 'Inventory Replenishment', duration: '0.3s' },
+    { label: 'Cross-Sell Bundling', duration: '0.3s' },
+    { label: 'Anomaly Defense Scan', duration: '0.2s' }
+  ];
 
-    // Simulate sequential visual steps
-    for (let i = 0; i < steps.length; i++) {
-      setCurrentStep(i);
-      await new Promise(r => setTimeout(r, 1200));
-    }
-    
-    setTimeout(() => {
+  const mutation = useMutation({
+    mutationFn: async (id) => {
+      const res = await fetch(`http://localhost:8001/api/pipeline/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-API-Key': 'cogniflow_dev_secret_key'
+        },
+        body: JSON.stringify({ product_id: String(id) })
+      });
+      if (!res.ok) throw new Error('Pipeline failed');
+      return res.json();
+    },
+    onSuccess: (data) => {
+      setCompleted(true);
+      queryClient.invalidateQueries();
+      setTimeout(() => {
+        setIsRunning(false);
+        setCompleted(false);
+        setStep(0);
+      }, 5000);
+    },
+    onError: () => {
       setIsRunning(false);
-      setCurrentStep(-1);
-    }, 2000);
+      setStep(0);
+    }
+  });
+
+  const handleRun = () => {
+    if (!productId || isRunning) return;
+    setIsRunning(true);
+    setCompleted(false);
+    setStep(0);
+    mutation.mutate(productId);
+
+    // Simulated progress bar visual increments
+    let currentStep = 0;
+    const interval = setInterval(() => {
+      currentStep += 1;
+      setStep(currentStep);
+      if (currentStep >= steps.length) {
+        clearInterval(interval);
+      }
+    }, 600);
   };
 
   return (
-    <div style={{ position: 'fixed', bottom: '2rem', right: '2rem', zIndex: 100, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '1rem' }}>
-      <AnimatePresence>
-        {isRunning && (
-          <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.9 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.9 }}
-            style={{
-              background: 'var(--background-mid)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: '1rem',
-              padding: '1.5rem',
-              width: '280px',
-              boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
-            }}
-          >
-            <h4 style={{ fontSize: '0.875rem', fontWeight: 800, color: 'var(--text-primary)', marginBottom: '1.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <Zap size={16} fill="var(--accent-purple)" color="var(--accent-purple)" />
-              Running Intelligence Pipeline
-            </h4>
-            
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {steps.map((step, i) => {
-                const isCompleted = i < currentStep;
-                const isActive = i === currentStep;
-                
-                return (
-                  <div key={step.id} style={{ display: 'flex', alignItems: 'center', gap: '1rem', opacity: isCompleted || isActive ? 1 : 0.3 }}>
-                    <div style={{ position: 'relative' }}>
-                      {isCompleted ? (
-                        <CheckCircle size={18} color="var(--accent-teal)" />
-                      ) : isActive ? (
-                        <Loader2 size={18} className="animate-spin" color="var(--accent-purple)" />
-                      ) : (
-                        <div style={{ width: 18, height: 18, borderRadius: '50%', border: '2px solid var(--text-secondary)' }} />
-                      )}
-                      {i < steps.length - 1 && (
-                        <div style={{ position: 'absolute', top: 18, left: 8.5, width: 1, height: 16, background: isCompleted ? 'var(--accent-teal)' : 'var(--border-subtle)' }} />
-                      )}
-                    </div>
-                    <span style={{ fontSize: '0.75rem', fontWeight: 600, color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{step.label}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+    <div style={{
+      position: 'fixed',
+      bottom: '1.5rem',
+      right: '1.5rem',
+      background: 'var(--bg-mid)',
+      borderRadius: '16px',
+      border: '1px solid rgba(255, 255, 255, 0.05)',
+      padding: '1.25rem',
+      boxShadow: 'var(--card-shadow)',
+      width: '320px',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '1rem',
+      zIndex: 100,
+      transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div>
+          <h4 style={{ fontSize: '0.825rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+            Run Optimization Engine
+          </h4>
+          <p style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', margin: '0.15rem 0 0' }}>
+            Product SKU: <strong style={{ color: 'var(--accent-purple)' }}>{productId || 'None selected'}</strong>
+          </p>
+        </div>
 
-      <motion.button
-        onClick={startPipeline}
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        style={{
-          width: '3.5rem',
-          height: '3.5rem',
-          background: 'var(--accent-purple)',
-          color: '#000',
-          borderRadius: '50%',
-          border: 'none',
-          cursor: 'pointer',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: '0 8px 32px rgba(124, 110, 230, 0.4)',
-        }}
-      >
-        <Zap size={24} fill="currentColor" />
-      </motion.button>
+        <button
+          onClick={handleRun}
+          disabled={isRunning || !productId}
+          style={{
+            width: '36px',
+            height: '36px',
+            borderRadius: '10px',
+            background: isRunning ? 'var(--bg-surface)' : 'var(--accent-purple)',
+            color: isRunning ? 'var(--text-secondary)' : '#000',
+            border: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: productId ? 'pointer' : 'not-allowed',
+            transition: 'all 0.2s'
+          }}
+        >
+          {isRunning ? <RefreshCw size={16} className="spin" /> : <Zap size={16} fill="currentColor" />}
+        </button>
+      </div>
+
+      {isRunning && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.25rem' }}>
+          {steps.map((s, idx) => {
+            const isDone = idx < step;
+            const isCurrent = idx === step;
+            return (
+              <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.675rem' }}>
+                <span style={{ color: isDone ? 'var(--accent-teal)' : isCurrent ? 'var(--text-primary)' : 'var(--text-secondary)', fontWeight: isCurrent ? 700 : 500 }}>
+                  {isDone ? '✔️' : isCurrent ? '🔄' : '▫️'} {s.label}
+                </span>
+                <span style={{ color: 'var(--text-tertiary)', fontSize: '0.625rem' }}>{s.duration}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {completed && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(29, 184, 135, 0.1)', padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid rgba(29, 184, 135, 0.2)', fontSize: '0.7rem', color: 'var(--accent-teal)', fontWeight: 600 }}>
+          <CheckCircle size={16} /> All optimization steps completed successfully.
+        </div>
+      )}
+
+      <style>{`
+        .spin { animation: spin 1s linear infinite; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+      `}</style>
     </div>
   );
 };

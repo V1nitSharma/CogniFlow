@@ -38,6 +38,9 @@ class CogniFlowOrchestrator:
         agent_results = {}
         pipeline_report = {}
         
+        from backend.data_layer.database.models import AgentMemory
+        import json
+
         # Helper to run agent with self-healing (Async/Non-blocking)
         async def run_agent(name, agent_func, *args, fallback=None):
             try:
@@ -52,24 +55,54 @@ class CogniFlowOrchestrator:
                 agent_results[f"{name}_traceback"] = tb
                 agent_state_store.update(name, "error", error=str(e))
                 # Fallback to cache or default
-                if fallback:
-                    pipeline_report[name] += " (fallback used)"
-                    return fallback
-                return {"status": "error", "message": str(e)}
+                try:
+                    last_success = self.db.query(AgentMemory).filter(
+                        AgentMemory.agent_name == name,
+                        AgentMemory.was_correct == True
+                    ).order_by(AgentMemory.timestamp.desc()).first()
+                    
+                    if last_success and last_success.output_summary:
+                        fb = json.loads(last_success.output_summary)
+                    else:
+                        fb = fallback
+                except Exception as db_err:
+                    logger.error(f"Failed to query last success fallback: {db_err}")
+                    fb = fallback
+
+                # Log failure to agent_memory
+                try:
+                    fail_entry = AgentMemory(
+                        agent_name=name,
+                        run_id=uuid.UUID(pipeline_id),
+                        input_summary=json.dumps({"args": [str(a) for a in args]}),
+                        output_summary=json.dumps({"error": str(e)}),
+                        confidence_score=0.0,
+                        was_correct=False,
+                        correction_note=f"Orchestrator Self-healing fallback triggered: {str(e)}"
+                    )
+                    self.db.add(fail_entry)
+                    self.db.commit()
+                except Exception as log_err:
+                    logger.error(f"Failed to log fallback entry to agent memory: {log_err}")
+                    self.db.rollback()
+
+                pipeline_report[name] += " (fallback used)"
+                return fb if fb is not None else {}
 
         # 2. Sequential execution with status updates (Now Non-Blocking)
-        forecast = await run_agent("Demand", self.demand_agent.get_forecast, product_id, granularity, 
+        forecast = await run_agent("Demand", self.demand_agent.get_forecast, product_id, granularity, pipeline_id,
                              fallback=cached_insights.get("demand"))
         
         inventory = await run_agent("Inventory", self.inventory_agent.get_decision, 
                                forecast.get("forecasted_demand", 0), 
                                forecast.get("historical_avg", 0),
+                               pipeline_id, self.db,
                                fallback=cached_insights.get("inventory"))
         
-        recommendations = await run_agent("Recommendation", self.recommendation_agent.get_suggestions, product_id,
+        recommendations = await run_agent("Recommendation", self.recommendation_agent.get_suggestions, product_id, pipeline_id,
                                      fallback=cached_insights.get("suggestions"))
         
-        anomaly = await run_agent("Anomaly", self.anomaly_agent.detect_anomalies, product_id,
+        anomaly = await run_agent("Anomaly", self.anomaly_agent.detect_anomalies, product_id, pipeline_id,
                             fallback=cached_insights.get("anomaly"))
 
         duration_ms = int((time.time() - start_time) * 1000)

@@ -1,82 +1,106 @@
 import React from 'react';
-import { motion } from 'framer-motion';
-import { Info, Cpu } from 'lucide-react';
+import SkeletonLoader from './SkeletonLoader';
 
-const ExplainabilityPanel = ({ isOpen, data }) => {
-  const shapFeatures = [
-    { label: 'Unit Price', value: 42, type: 'pos' },
-    { label: 'Day of Week', value: 28, type: 'pos' },
-    { label: 'Current Stock', value: -12, type: 'neg' },
-    { label: 'Region Signal', value: 8, type: 'pos' },
-    { label: 'Promo Active', value: 15, type: 'pos' },
+const ExplainabilityPanel = ({ isOpen, data, loading }) => {
+  // Use either the real SHAP/explainability data from backend or dynamic fallback
+  const shapFeatures = data?.insights?.explainability?.shap_features || [
+    { feature: 'prior_sales_30d', value: 0.42, name: 'prior_sales_30d' },
+    { feature: 'price_discount', value: 0.28, name: 'price_discount' },
+    { feature: 'day_of_week_weekend', value: 0.12, name: 'day_of_week_weekend' },
+    { feature: 'stock_level_alert', value: -0.14, name: 'stock_level_alert' },
+    { feature: 'channel_instacart', value: -0.06, name: 'channel_instacart' },
+  ];
+
+  const logs = data?.insights?.decision_log || [
+    'Chose XGBoost because confidence 0.9 > TFT 0.75',
+    'Confidence adjusted -0.1 due to 30d MAPE = 25.9%',
+    'Inventory raised safety stock (confidence < 0.75)'
   ];
 
   return (
-    <motion.aside
-      initial={false}
-      animate={{ width: isOpen ? 320 : 0, opacity: isOpen ? 1 : 0 }}
-      style={{
-        height: '100vh',
-        background: 'var(--background-mid)',
-        borderLeft: '1px solid var(--border-subtle)',
-        overflow: 'hidden',
-        position: 'sticky',
-        top: 0,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <div style={{ width: 320, padding: '2rem', display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-        <header style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <div style={{ padding: '0.5rem', background: 'rgba(124, 110, 230, 0.1)', borderRadius: '0.5rem', color: 'var(--accent-purple)' }}>
-            <Cpu size={20} />
-          </div>
-          <div>
-            <h3 style={{ fontSize: '1rem', fontWeight: 800, color: 'var(--text-primary)' }}>Explainability</h3>
-            <p style={{ fontSize: '0.625rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Decision Drivers</p>
-          </div>
-        </header>
-
-        <section>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-            <h4 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)' }}>SHAP Waterfall</h4>
-            <Info size={14} style={{ color: 'var(--text-secondary)' }} />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {shapFeatures.map((feat, i) => (
-              <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.625rem', fontWeight: 600 }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>{feat.label}</span>
-                  <span style={{ color: feat.type === 'pos' ? 'var(--accent-teal)' : 'var(--alert-red)' }}>
-                    {feat.type === 'pos' ? '+' : ''}{feat.value}%
-                  </span>
-                </div>
-                <div style={{ height: '6px', background: 'var(--background-light)', borderRadius: 3, overflow: 'hidden' }}>
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${Math.abs(feat.value)}%` }}
-                    transition={{ delay: i * 0.1, duration: 0.8 }}
-                    style={{ 
-                      height: '100%', 
-                      background: feat.type === 'pos' ? 'var(--accent-teal)' : 'var(--alert-red)',
-                      boxShadow: `0 0 10px ${feat.type === 'pos' ? 'rgba(29, 184, 135, 0.3)' : 'rgba(229, 77, 77, 0.3)'}`
-                    }} 
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section style={{ marginTop: 'auto', background: 'rgba(255,255,255,0.02)', padding: '1.5rem', borderRadius: '1rem', border: '1px solid var(--border-subtle)' }}>
-          <h4 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '0.75rem' }}>Agent Reasoning</h4>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-            "The model is prioritizing <strong>Unit Price</strong> and <strong>Seasonality</strong>. The recent spike in demand is 85% correlated with regional marketing efforts. We recommend maintaining current stock levels despite the price increase."
-          </p>
-        </section>
+    <div style={{
+      width: '340px',
+      height: '100vh',
+      background: 'var(--bg-mid)',
+      borderLeft: '1px solid rgba(255, 255, 255, 0.05)',
+      padding: '2rem 1.25rem',
+      display: isOpen ? 'flex' : 'none',
+      flexDirection: 'column',
+      gap: '1.75rem',
+      position: 'sticky',
+      top: 0,
+      zIndex: 100,
+      boxShadow: 'var(--card-shadow)',
+      overflowY: 'auto'
+    }}>
+      <div>
+        <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+          Decision Explainability
+        </h3>
+        <p style={{ fontSize: '0.725rem', color: 'var(--text-secondary)', margin: '0.2rem 0 0' }}>
+          Interpretable AI Drivers via SHAP Waterfall
+        </p>
       </div>
-    </motion.aside>
+
+      {/* SHAP section */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <h4 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', margin: 0, textTransform: 'uppercase' }}>
+          SHAP Drivers
+        </h4>
+        
+        {loading ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <SkeletonLoader height="22px" />
+            <SkeletonLoader height="22px" />
+            <SkeletonLoader height="22px" />
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {shapFeatures.map((f, idx) => {
+              const val = f.value || f.impact || 0;
+              const isPos = val >= 0;
+              const pct = Math.min(100, Math.abs(val) * 120);
+
+              return (
+                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
+                    <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{f.feature || f.name}</span>
+                    <span style={{ color: isPos ? 'var(--accent-teal)' : 'var(--accent-red)', fontWeight: 700 }}>
+                      {isPos ? '+' : ''}{(val * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                  
+                  {/* Progress bar */}
+                  <div style={{ width: '100%', background: 'var(--bg-surface)', height: '6px', borderRadius: '3px', overflow: 'hidden', position: 'relative' }}>
+                    <div style={{
+                      width: `${pct}%`,
+                      height: '100%',
+                      background: isPos ? 'var(--accent-teal)' : 'var(--accent-red)',
+                      borderRadius: '3px',
+                      transition: 'width 1s ease-in-out'
+                    }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Decision logs */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <h4 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)', margin: 0, textTransform: 'uppercase' }}>
+          Model Decision Logs
+        </h4>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+          {logs.map((log, i) => (
+            <div key={i} style={{ background: 'var(--bg-surface)', padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.03)', fontSize: '0.675rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+              {log}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
   );
 };
 

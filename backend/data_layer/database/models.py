@@ -1,5 +1,7 @@
-from sqlalchemy import Column, Integer, Float, String, Date, JSON, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, Float, String, Date, JSON, DateTime, ForeignKey, Boolean, Text
+from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.sql import func
+import uuid
 from .connection import Base
 
 class Sales(Base):
@@ -74,10 +76,35 @@ class PipelineRun(Base):
 class ForecastFeedback(Base):
     __tablename__ = "forecast_feedback"
 
-    id = Column(Integer, primary_key=True, index=True)
-    product_id = Column(Integer, index=True)
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    product_id = Column(String, index=True)
     forecast_date = Column(Date)
     predicted_qty = Column(Float)
-    actual_qty = Column(Float)
+    actual_qty = Column(Float, nullable=True)
     mape = Column(Float, nullable=True)
+    agent_run_id = Column(UUID(as_uuid=True), index=True, nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class AgentMemory(Base):
+    __tablename__ = "agent_memory"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_name = Column(String, index=True)
+    run_id = Column(UUID(as_uuid=True), index=True, nullable=True)
+    timestamp = Column(DateTime(timezone=True), server_default=func.now())
+    input_summary = Column(Text)
+    output_summary = Column(Text)
+    confidence_score = Column(Float)
+    was_correct = Column(Boolean, nullable=True)
+    correction_note = Column(Text, nullable=True)
+
+class AgentMessage(Base):
+    __tablename__ = "agent_messages"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    from_agent = Column(String, index=True)
+    to_agent = Column(String, index=True)
+    run_id = Column(UUID(as_uuid=True), index=True, nullable=True)
+    message_type = Column(String)
+    payload = Column(JSONB)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
