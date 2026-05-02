@@ -108,3 +108,10 @@ class AgentMessage(Base):
     message_type = Column(String)
     payload = Column(JSONB)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+class SystemState(Base):
+    __tablename__ = "system_state"
+
+    key = Column(String, primary_key=True)
+    value = Column(Text)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

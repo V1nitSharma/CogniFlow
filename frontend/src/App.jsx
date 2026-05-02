@@ -101,10 +101,11 @@ const DashboardContent = () => {
               granularity={granularity}
               onGranularityChange={setGranularity}
               productId={selectedProductId}
+              onTabChange={setActiveTab}
             />
           )}
 
-          {activeTab === 'Upload' && <UploadPage />}
+          {activeTab === 'Upload' && <UploadPage onTabChange={setActiveTab} />}
 
           {activeTab === 'Accuracy' && <AccuracyReportPage />}
         </div>

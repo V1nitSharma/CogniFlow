@@ -1,4 +1,5 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Package, TrendingUp, AlertTriangle, Zap, Flame } from 'lucide-react';
 import KPICard from './KPICard';
 import DemandChart from './DemandChart';
@@ -8,8 +9,45 @@ import RecommendationsPanel from './RecommendationsPanel';
 import AnomalyRadar from './AnomalyRadar';
 import FeedbackSubmit from './FeedbackSubmit';
 
-const OverviewPage = ({ data, loading, granularity, onGranularityChange, productId }) => {
+const OverviewPage = ({ data, loading, granularity, onGranularityChange, productId, onTabChange }) => {
+  const { data: statusData } = useQuery({
+    queryKey: ['systemStatus'],
+    queryFn: async () => {
+      const res = await fetch('http://localhost:8001/api/system/status', {
+        headers: { 'X-API-Key': 'cogniflow_dev_secret_key' }
+      });
+      if (!res.ok) throw new Error('Failed to fetch status');
+      return res.json();
+    }
+  });
+
   const stockoutCount = data?.insights?.inventory?.stockout_risk_count || 3;
+
+  const isDemo = statusData?.is_demo_data ?? false;
+  const dataSource = statusData?.data_source ?? 'empty';
+  const prodCount = statusData?.product_count ?? 0;
+
+  let productsValue = prodCount.toLocaleString();
+  let productsTrend = "+1,500 this week";
+  let extraContent = null;
+
+  if (isDemo) {
+    extraContent = (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.7rem' }}>
+        <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>⚠️ Showing demo data — upload your CSV to analyse your products</span>
+        <button
+          onClick={() => onTabChange && onTabChange('Upload')}
+          style={{ padding: '0.35rem 0.5rem', background: 'var(--bg-surface)', border: '1px solid rgba(255, 255, 255, 0.05)', color: 'var(--text-primary)', borderRadius: '6px', fontSize: '0.675rem', fontWeight: 600, cursor: 'pointer', textAlign: 'left', width: 'fit-content' }}>
+          Upload your data →
+        </button>
+      </div>
+    );
+  } else if (dataSource === 'empty') {
+    productsValue = "0";
+    productsTrend = "No data yet";
+  } else if (dataSource === 'uploaded_csv' || dataSource === 'uploaded') {
+    productsTrend = "🟢 High-fidelity production data";
+  }
 
   return (
     <div style={{ 
@@ -38,12 +76,13 @@ const OverviewPage = ({ data, loading, granularity, onGranularityChange, product
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1.25rem' }}>
         <KPICard 
           title="Total Products" 
-          value="49,688" 
+          value={productsValue}
           subtitle="across 3 schemas" 
-          trend="+1,500 this week"
+          trend={productsTrend}
           icon={Package} 
           loading={loading} 
-          color="var(--accent-purple)" 
+          color="var(--accent-purple)"
+          extraContent={extraContent}
         />
         <KPICard 
           title="Avg Accuracy" 

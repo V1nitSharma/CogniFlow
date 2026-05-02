@@ -1,7 +1,7 @@
 import React from 'react';
 import SkeletonLoader from './SkeletonLoader';
 
-const KPICard = ({ title, value, subtitle, trend, icon: Icon, color = 'var(--accent-purple)', loading }) => {
+const KPICard = ({ title, value, subtitle, trend, icon: Icon, color = 'var(--accent-purple)', loading, extraContent }) => {
   if (loading) {
     return (
       <div style={{ background: 'var(--bg-mid)', borderRadius: '14px', border: '1px solid rgba(255, 255, 255, 0.05)', padding: '1.25rem', height: '120px', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -55,6 +55,12 @@ const KPICard = ({ title, value, subtitle, trend, icon: Icon, color = 'var(--acc
       {trend && (
         <div style={{ fontSize: '0.725rem', fontWeight: 700, color: trend.startsWith('+') || trend.includes('Good') ? 'var(--accent-teal)' : trend.startsWith('-') ? 'var(--accent-red)' : 'var(--accent-amber)', marginTop: '0.4rem' }}>
           {trend}
+        </div>
+      )}
+
+      {extraContent && (
+        <div style={{ marginTop: '0.5rem', borderTop: '1px solid rgba(255, 255, 255, 0.05)', paddingTop: '0.5rem' }}>
+          {extraContent}
         </div>
       )}
     </div>

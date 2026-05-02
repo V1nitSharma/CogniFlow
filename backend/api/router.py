@@ -4,10 +4,377 @@ from sqlalchemy.orm import Session
 from datetime import date
 import json
 from backend.data_layer.database.connection import get_db
-from backend.data_layer.database.models import AgentMemory, AgentMessage
-from sqlalchemy import func
+from backend.data_layer.database.models import AgentMemory, AgentMessage, SystemState, Product, Sales
 
 api_router = APIRouter()
+
+@api_router.get("/system/status")
+def get_system_status(db: Session = Depends(get_db)):
+    # Look for data_source key
+    ds = db.query(SystemState).filter(SystemState.key == "data_source").first()
+    if not ds:
+        # First run ever, set default to "seeded" or check if products exist
+        prod_count = db.query(Product).count()
+        val = "seeded" if prod_count > 0 else "empty"
+        ds = SystemState(key="data_source", value=val)
+        db.add(ds)
+        db.commit()
+        db.refresh(ds)
+    
+    prod_count = db.query(Product).count()
+    ds_name_row = db.query(SystemState).filter(SystemState.key == "dataset_name").first()
+    dataset_name = ds_name_row.value if ds_name_row else None
+    
+    last_upload_row = db.query(SystemState).filter(SystemState.key == "last_upload").first()
+    last_upload = last_upload_row.value if last_upload_row else None
+
+    # Treat "seeded" as demo data
+    is_demo = ds.value in ["seeded", "seeded_data"]
+
+    data_source = ds.value
+    if data_source == "seeded":
+        data_source = "seeded_data"
+    elif data_source == "uploaded":
+        data_source = "uploaded_csv"
+
+    return {
+        "data_source": data_source,
+        "product_count": prod_count,
+        "last_upload": last_upload,
+        "dataset_name": dataset_name,
+        "is_demo_data": is_demo
+    }
+
+@api_router.delete("/system/demo-data")
+def delete_demo_data(db: Session = Depends(get_db)):
+    # Delete all seeded products and sales
+    db.query(Sales).delete()
+    db.query(Product).delete()
+    
+    # Update system state
+    ds = db.query(SystemState).filter(SystemState.key == "data_source").first()
+    if not ds:
+        ds = SystemState(key="data_source", value="empty")
+        db.add(ds)
+    else:
+        ds.value = "empty"
+    
+    db.query(SystemState).filter(SystemState.key == "dataset_name").delete()
+    db.query(SystemState).filter(SystemState.key == "last_upload").delete()
+    db.query(SystemState).filter(SystemState.key == "ingest_status").delete()
+    
+    db.commit()
+    return {"status": "success", "message": "Demo data wiped"}
+
+from fastapi import UploadFile, File, Form, BackgroundTasks, HTTPException
+import io, json
+import pandas as pd
+from datetime import datetime
+from backend.data_layer.database.connection import SessionLocal
+
+def background_ingest_task(contents: bytes, mapping: dict, dataset_name: str):
+    db = SessionLocal()
+    try:
+        df = pd.read_csv(io.BytesIO(contents))
+        total_rows = len(df)
+        
+        db.query(SystemState).filter(SystemState.key == "ingest_status").delete()
+        db.add(SystemState(key="ingest_status", value=json.dumps({"status": "running", "rows_processed": 0, "rows_total": total_rows})))
+        db.commit()
+
+        clean_records = []
+        for index, row in df.iterrows():
+            rec = {}
+            for csv_col, mapped_col in mapping.items():
+                if mapped_col != "(skip this column)" and mapped_col != "skip":
+                    val = row.get(csv_col)
+                    if pd.isna(val):
+                        val = None
+                    rec[mapped_col] = val
+            
+            # format validation & defaults
+            if "product_id" in rec:
+                try:
+                    rec["product_id"] = int(float(rec["product_id"]))
+                except (ValueError, TypeError):
+                    continue
+            else:
+                continue
+
+            if "quantity_sold" in rec:
+                try:
+                    rec["quantity_sold"] = int(float(rec["quantity_sold"]))
+                except (ValueError, TypeError):
+                    rec["quantity_sold"] = 1
+            else:
+                rec["quantity_sold"] = 1
+
+            if "date" in rec:
+                try:
+                    rec["date"] = pd.to_datetime(rec["date"]).date()
+                except Exception:
+                    continue
+            else:
+                continue
+
+            clean_records.append(rec)
+
+        if clean_records:
+            # Create products if missing
+            unique_ids = {r['product_id'] for r in clean_records}
+            existing = {p[0] for p in db.query(Product.product_id).filter(Product.product_id.in_(unique_ids)).all()}
+            missing = unique_ids - existing
+            
+            for pid in missing:
+                pname = None
+                for r in clean_records:
+                    if r['product_id'] == pid:
+                        pname = r.get('product_name')
+                        break
+                pname = pname or f"SKU-{pid}"
+                p = Product(product_id=pid, product_name=pname, aisle_id=1, department_id=1)
+                db.add(p)
+            db.flush()
+
+            for r in clean_records:
+                sale_keys = ["product_id", "order_id", "date", "day_of_week", "hour_of_day", "days_since_prior", "quantity_sold", "unit_price", "category", "region"]
+                rec_filtered = {k: v for k, v in r.items() if k in sale_keys}
+                
+                if "date" in rec_filtered and rec_filtered["date"]:
+                    rec_filtered["day_of_week"] = rec_filtered["date"].weekday()
+
+                s = Sales(**rec_filtered)
+                db.add(s)
+
+            db.commit()
+
+        db.query(SystemState).filter(SystemState.key == "ingest_status").delete()
+        db.add(SystemState(key="ingest_status", value=json.dumps({
+            "status": "success",
+            "message": f"Successfully ingested {len(clean_records)} records",
+            "products_ingested": len(unique_ids),
+            "sales_loaded": len(clean_records)
+        })))
+        
+        db.query(SystemState).filter(SystemState.key == "data_source").delete()
+        db.add(SystemState(key="data_source", value="uploaded"))
+        
+        db.query(SystemState).filter(SystemState.key == "last_upload").delete()
+        db.add(SystemState(key="last_upload", value=datetime.now().isoformat()))
+        
+        db.query(SystemState).filter(SystemState.key == "dataset_name").delete()
+        db.add(SystemState(key="dataset_name", value=dataset_name))
+        
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        db.query(SystemState).filter(SystemState.key == "ingest_status").delete()
+        db.add(SystemState(key="ingest_status", value=json.dumps({"status": "error", "message": str(e)})))
+        db.commit()
+    finally:
+        db.close()
+
+@api_router.post("/analyze-csv")
+async def analyze_csv(file: UploadFile = File(...)):
+    if file.size and file.size > 50 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File too large — try uploading under 50MB")
+
+    import asyncio
+    from concurrent.futures import ThreadPoolExecutor
+
+    try:
+        contents = await file.read()
+        if len(contents) == 0:
+            raise HTTPException(status_code=400, detail="The file appears to be empty")
+
+        use_sample = len(contents) > 10 * 1024 * 1024
+        
+        def parse_file():
+            try:
+                if use_sample:
+                    return pd.read_csv(io.BytesIO(contents), nrows=5000)
+                else:
+                    return pd.read_csv(io.BytesIO(contents))
+            except UnicodeDecodeError:
+                try:
+                    return pd.read_csv(io.BytesIO(contents), encoding='latin1')
+                except Exception:
+                    raise HTTPException(status_code=400, detail="File encoding issue — try saving as UTF-8")
+            except pd.errors.EmptyDataError:
+                raise HTTPException(status_code=400, detail="The file appears to be empty")
+            except pd.errors.ParserError:
+                raise HTTPException(status_code=400, detail="Could not read CSV — check for special characters")
+
+        loop = asyncio.get_event_loop()
+        with ThreadPoolExecutor() as pool:
+            try:
+                df = await asyncio.wait_for(loop.run_in_executor(pool, parse_file), timeout=10.0)
+            except asyncio.TimeoutError:
+                raise HTTPException(status_code=408, detail="Request timed out after 10 seconds")
+
+        if df.empty:
+            raise HTTPException(status_code=400, detail="The file appears to be empty")
+
+        uploaded_cols = df.columns.tolist()
+        col_lower = [c.lower() for c in uploaded_cols]
+
+        is_sales = False
+        confidence = "low"
+        is_instacart = False
+        signals = []
+
+        if any(c in col_lower for c in ["qty", "quantity", "quantity_sold", "units", "amount"]):
+            is_sales = True
+            confidence = "medium"
+            signals.append("✓ quantity column found")
+        else:
+            signals.append("✗ quantity column missing")
+
+        if any(c in col_lower for c in ["price", "unit_price", "revenue", "sales"]):
+            confidence = "high" if confidence == "medium" else "medium"
+            signals.append("✓ price values detected")
+        else:
+            signals.append("✗ price values missing")
+
+        if any(c in col_lower for c in ["date", "time", "timestamp", "order_date", "day"]):
+            confidence = "high" if confidence == "high" else "medium"
+            signals.append("✓ date column found")
+        else:
+            signals.append("✗ date column missing")
+
+        if any(c in col_lower for c in ["product_id", "sku", "item_id"]):
+            signals.append("✓ product_id found")
+        else:
+            signals.append("✗ product_id missing")
+
+        if "order_id" in col_lower and "add_to_cart_order" in col_lower:
+            is_instacart = True
+            confidence = "high"
+            signals.append("✓ Instacart format detected")
+
+        from difflib import SequenceMatcher
+        def similar(a, b): return SequenceMatcher(None, a.lower(), b.lower()).ratio()
+
+        required_schema = [
+            "product_id", "product_name", "category", "price",
+            "quantity_sold", "stock_level", "reorder_point",
+            "date", "region", "supplier_id"
+        ]
+
+        suggested_mapping = {}
+        for col in uploaded_cols:
+            best_match = None
+            best_score = 0
+            for target in required_schema:
+                score = similar(col, target)
+                if score > 0.6:
+                    if score > best_score:
+                        best_score = score
+                        best_match = target
+            if best_match:
+                suggested_mapping[col] = best_match
+
+        return {
+            "is_sales_data": is_sales,
+            "confidence": confidence,
+            "is_instacart_format": is_instacart,
+            "row_count": len(df),
+            "col_count": len(df.columns),
+            "uploaded": uploaded_cols,
+            "suggested_mapping": suggested_mapping,
+            "signals": signals,
+            "preview_data": df.head(3).fillna(0).to_dict(orient='records')
+        }
+
+    except HTTPException:
+        raise
+    except MemoryError:
+        raise HTTPException(status_code=400, detail="File too large — try uploading under 50MB")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@api_router.post("/confirm-mapping")
+async def confirm_mapping(
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    mapping: str = Form("{}"),
+    db: Session = Depends(get_db)
+):
+    user_mapping = json.loads(mapping)
+    contents = await file.read()
+    background_tasks.add_task(background_ingest_task, contents, user_mapping, file.filename)
+    return {"status": "running", "message": "Ingestion started in background"}
+
+@api_router.get("/ingest/status")
+def get_ingest_status(db: Session = Depends(get_db)):
+    row = db.query(SystemState).filter(SystemState.key == "ingest_status").first()
+    if row:
+        return json.loads(row.value)
+    return {"status": "idle"}
+
+from datetime import date, timedelta
+from sqlalchemy import func
+
+@api_router.get("/inventory/stockout-radar")
+def get_stockout_radar(db: Session = Depends(get_db)):
+    products = db.query(Product).all()
+    
+    max_sale_date = db.query(func.max(Sales.date)).scalar()
+    if not max_sale_date:
+        max_sale_date = date.today()
+    thirty_days_ago = max_sale_date - timedelta(days=30)
+    
+    product_list = []
+    critical_count = 0
+    warning_count = 0
+    safe_count = 0
+    
+    for p in products:
+        has_sales = db.query(Sales.id).filter(Sales.product_id == p.product_id).first() is not None
+        
+        sales_sum = db.query(func.sum(Sales.quantity_sold)).filter(
+            Sales.product_id == p.product_id,
+            Sales.date >= thirty_days_ago
+        ).scalar() or 0
+        
+        avg_daily_sales = float(sales_sum) / 30.0
+        
+        if not has_sales:
+            days_to_stockout = 999.0
+            urgency = "safe"
+            safe_count += 1
+        else:
+            days_to_stockout = float(p.stock_level or 0) / max(avg_daily_sales, 0.1)
+            if days_to_stockout <= 7:
+                urgency = "critical"
+                critical_count += 1
+            elif days_to_stockout <= 14:
+                urgency = "warning"
+                warning_count += 1
+            else:
+                urgency = "safe"
+                safe_count += 1
+                
+        product_list.append({
+            "product_id": str(p.product_id),
+            "product_name": p.product_name or f"SKU-{p.product_id}",
+            "days_to_stockout": round(days_to_stockout, 1),
+            "current_stock": p.stock_level or 0,
+            "avg_daily_sales": round(avg_daily_sales, 1),
+            "reorder_qty": p.reorder_point or 0,
+            "urgency": urgency
+        })
+        
+    valid_days = [p_data["days_to_stockout"] for p_data in product_list if p_data["days_to_stockout"] != 999.0]
+    avg_days = sum(valid_days) / len(valid_days) if valid_days else 0.0
+    
+    return {
+        "average_days_to_stockout": round(avg_days, 1),
+        "critical_count": critical_count,
+        "warning_count": warning_count,
+        "safe_count": safe_count,
+        "products": product_list
+    }
 
 @api_router.get("/agent-memory/{agent_name}")
 def get_agent_memory(agent_name: str, limit: int = 5, db: Session = Depends(get_db)):
@@ -81,19 +448,7 @@ def get_agent_proof(db: Session = Depends(get_db)):
         }
     }
 
-from fastapi import UploadFile, File
-from backend.core.agents.data_profiler_agent import DataProfilerAgent
 
-@api_router.post("/analyze-csv")
-async def analyze_csv(file: UploadFile = File(...), db: Session = Depends(get_db)):
-    try:
-        contents = await file.read()
-        profiler = DataProfilerAgent(db)
-        profile_res = profiler.profile_csv(contents)
-        return profile_res
-    except Exception as e:
-        import traceback
-        return {"error": str(e), "traceback": traceback.format_exc()}
 
 @api_router.get("/data-bias-report")
 def get_data_bias_report(db: Session = Depends(get_db)):
