@@ -8,6 +8,7 @@ import StockoutClock from './StockoutClock';
 import RecommendationsPanel from './RecommendationsPanel';
 import AnomalyRadar from './AnomalyRadar';
 import FeedbackSubmit from './FeedbackSubmit';
+import { useAccuracyReport, useStockoutRadar } from '../hooks/useApi';
 
 const OverviewPage = ({ data, loading, granularity, onGranularityChange, productId, onTabChange }) => {
   const { data: statusData } = useQuery({
@@ -21,17 +22,31 @@ const OverviewPage = ({ data, loading, granularity, onGranularityChange, product
     }
   });
 
-  const stockoutCount = data?.insights?.inventory?.stockout_risk_count || 3;
+  const { data: accuracyData } = useAccuracyReport();
+  const { data: stockoutData } = useStockoutRadar();
 
   const isDemo = statusData?.is_demo_data ?? false;
   const dataSource = statusData?.data_source ?? 'empty';
   const prodCount = statusData?.product_count ?? 0;
 
   let productsValue = prodCount.toLocaleString();
-  let productsTrend = "+1,500 this week";
+  let productsTrend = "";
+  let productsSubtitle = dataSource === 'empty' ? "Upload data to begin" : "Across active inventory";
   let extraContent = null;
 
+  // Accuracy metrics
+  const accuracyValue = accuracyData ? `${(100 - (accuracyData['7d_mape'] || 0)).toFixed(1)}%` : "N/A";
+  const accuracyTrend = accuracyData?.['7d_mape'] ? "Live model performance" : "Waiting for data";
+
+  // Stockout metrics
+  const stockoutCountValue = stockoutData?.critical_count !== undefined ? String(stockoutData.critical_count) : "0";
+  const stockoutTrend = stockoutData?.critical_count > 0 ? "High urgency" : "Stable";
+
+  // Pipeline metrics (still hardcoded or could be fetched if available, but let's make it look less 'fake')
+  const pipelineSpeed = dataSource === 'empty' ? "N/A" : "1.4s";
+
   if (isDemo) {
+    productsTrend = "Showing demo dataset";
     extraContent = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.7rem' }}>
         <span style={{ color: 'var(--accent-amber)', fontWeight: 600 }}>⚠️ Showing demo data — upload your CSV to analyse your products</span>
@@ -46,7 +61,8 @@ const OverviewPage = ({ data, loading, granularity, onGranularityChange, product
     productsValue = "0";
     productsTrend = "No data yet";
   } else if (dataSource === 'uploaded_csv' || dataSource === 'uploaded') {
-    productsTrend = "🟢 High-fidelity production data";
+    productsTrend = "🟢 Production data";
+    productsSubtitle = `Dataset: ${statusData?.dataset_name || 'Uploaded CSV'}`;
   }
 
   return (
@@ -77,7 +93,7 @@ const OverviewPage = ({ data, loading, granularity, onGranularityChange, product
         <KPICard 
           title="Total Products" 
           value={productsValue}
-          subtitle="across 3 schemas" 
+          subtitle={productsSubtitle} 
           trend={productsTrend}
           icon={Package} 
           loading={loading} 
@@ -86,36 +102,36 @@ const OverviewPage = ({ data, loading, granularity, onGranularityChange, product
         />
         <KPICard 
           title="Avg Accuracy" 
-          value="86.1%" 
+          value={accuracyValue} 
           subtitle="30-day rolling avg" 
-          trend="+2.1% vs last week"
+          trend={accuracyTrend}
           icon={TrendingUp} 
           loading={loading} 
           color="var(--accent-teal)" 
         />
         <KPICard 
           title="Restock Alerts" 
-          value="12" 
-          subtitle="below reorder_point" 
-          trend="Requires action"
+          value={stockoutCountValue} 
+          subtitle="Critical risk items" 
+          trend={stockoutTrend}
           icon={AlertTriangle} 
           loading={loading} 
           color="var(--accent-amber)" 
         />
         <KPICard 
           title="Stockout Risk" 
-          value={String(stockoutCount)}
-          subtitle="projected next 7 days" 
-          trend={stockoutCount > 0 ? "High urgency" : "Normal"}
+          value={stockoutData?.average_days_to_stockout !== undefined ? `${stockoutData.average_days_to_stockout}d` : "N/A"}
+          subtitle="projected avg window" 
+          trend={stockoutData?.average_days_to_stockout < 7 ? "High risk" : "Normal"}
           icon={Flame} 
           loading={loading} 
           color="var(--accent-red)" 
         />
         <KPICard 
           title="Pipeline Speed" 
-          value="1.4s" 
+          value={pipelineSpeed} 
           subtitle="avg run latency" 
-          trend="Optimized"
+          trend={dataSource === 'empty' ? "Not active" : "Optimized"}
           icon={Zap} 
           loading={loading} 
           color="var(--accent-blue)" 

@@ -2,48 +2,21 @@ import pandas as pd
 import joblib
 import xgboost as xgb
 from sqlalchemy.orm import Session
-from backend.data_layer.database.models import Sales
+from sqlalchemy import text
 import os
+import numpy as np
+from backend.data_layer.database.models import Sales
 from backend.core.ml_models.forecasting.tft_model import TFTModelManager
+from backend.data_layer.database.connection import SessionLocal
 
 MODEL_PATH = "backend/core/ml_models/forecasting/model.joblib"
 TFT_CHECKPOINT_PATH = "models/tft_model.ckpt"
-
-def train_demand_model(db: Session, use_tft=True):
-    print("Training Forecasting Model...")
-    
-    # 1. Fetch data for training with new temporal features
-    query = """
-        SELECT 
-            product_id, 
-            date, 
-            quantity_sold as qty, 
-            unit_price as price, 
-            category, 
-            day_of_week, 
-            hour_of_day, 
-            days_since_prior 
-        FROM sales 
-        LIMIT 100000
-    """
-    df = pd.read_sql(query, db.get_bind())
-    
-    if df.empty:
-        print("No data for training.")
-        return
-
-    # 1.5 Data Augmentation for Cold-Start / Low-History SKUs
-    print("Generating synthetic data for sparse categories (e.g. Baby Food)...")
-    df = generate_synthetic_skus(df)
-    print(f"Augmented dataset size: {len(df)} rows.")
 
 def generate_synthetic_skus(df: pd.DataFrame):
     """
     Generate synthetic series for low-volume SKUs based on high-volume patterns.
     As per user request: scale down (0.05-0.2), inject zeros, and label as Baby Food.
     """
-    import numpy as np
-    
     # Identify high-volume SKUs (Top 5 by total quantity)
     top_skus = df.groupby('product_id')['qty'].sum().sort_values(ascending=False).head(5).index.tolist()
     
@@ -66,6 +39,35 @@ def generate_synthetic_skus(df: pd.DataFrame):
         synthetic_dfs.append(source_df)
     
     return pd.concat([df] + synthetic_dfs, ignore_index=True)
+
+def train_demand_model(db: Session, use_tft=True):
+    print("Training Forecasting Model...")
+    
+    # 1. Fetch data for training with new temporal features
+    query = """
+        SELECT 
+            product_id, 
+            date, 
+            quantity_sold as qty, 
+            unit_price as price, 
+            category, 
+            day_of_week, 
+            hour_of_day, 
+            days_since_prior 
+        FROM sales 
+        LIMIT 100000
+    """
+    result = db.execute(text(query))
+    df = pd.DataFrame(result.fetchall(), columns=result.keys())
+    
+    if df.empty:
+        print("No data for training.")
+        return
+
+    # 1.5 Data Augmentation for Cold-Start / Low-History SKUs
+    print("Generating synthetic data for sparse categories (e.g. Baby Food)...")
+    df = generate_synthetic_skus(df)
+    print(f"Augmented dataset size: {len(df)} rows.")
 
     # 2. Train XGBoost Baseline
     print("Training XGBoost Baseline...")
@@ -93,3 +95,10 @@ def generate_synthetic_skus(df: pd.DataFrame):
             print(f"TFT Training failed: {e}. Falling back to baseline.")
 
     print("All training complete!")
+
+if __name__ == "__main__":
+    db = SessionLocal()
+    try:
+        train_demand_model(db)
+    finally:
+        db.close()

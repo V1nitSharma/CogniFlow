@@ -96,3 +96,25 @@ export const useAnalyzeCSV = () => {
     }
   });
 };
+
+export const useAccuracyReport = () => {
+  return useQuery({
+    queryKey: ['accuracyReport'],
+    queryFn: async () => {
+      const { data } = await api.get('/accuracy-report');
+      return data;
+    },
+    staleTime: 30 * 1000,
+  });
+};
+
+export const useStockoutRadar = () => {
+  return useQuery({
+    queryKey: ['stockoutRadar'],
+    queryFn: async () => {
+      const { data } = await api.get('/inventory/stockout-radar');
+      return data;
+    },
+    staleTime: 30 * 1000,
+  });
+};

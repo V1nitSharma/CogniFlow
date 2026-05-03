@@ -20,9 +20,9 @@ const queryClient = new QueryClient({
 
 const DashboardContent = () => {
   const [activeTab, setActiveTab] = useState('Overview');
-  const [selectedProductId, setSelectedProductId] = useState('1001');
+  const [selectedProductId, setSelectedProductId] = useState(null);
   const [granularity, setGranularity] = useState('daily');
-  const [isExplainOpen, setIsExplainOpen] = useState(true);
+  const [isExplainOpen, setIsExplainOpen] = useState(false);
 
   const { data: pipelineData, isLoading } = usePipeline(selectedProductId, granularity);
 

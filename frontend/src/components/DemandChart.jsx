@@ -47,15 +47,7 @@ const DemandChart = ({ data, loading, granularity, onGranularityChange }) => {
           lower: baseForecast * 0.75,
         };
       })
-    : [
-        { date: '04-25', actual: 120, forecast: 110, upper: 137.5, lower: 82.5 },
-        { date: '04-26', actual: 135, forecast: 130, upper: 162.5, lower: 97.5 },
-        { date: '04-27', actual: 115, forecast: 125, upper: 156.25, lower: 93.75 },
-        { date: '04-28', actual: 140, forecast: 135, upper: 168.75, lower: 101.25 },
-        { date: '04-29', actual: 155, forecast: 145, upper: 181.25, lower: 108.75 },
-        { date: '04-30', actual: 125, forecast: 140, upper: 175.0, lower: 105.0 },
-        { date: '05-01', actual: 145, forecast: 138, upper: 172.5, lower: 103.5 },
-      ];
+    : [];
 
   return (
     <div style={{

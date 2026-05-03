@@ -36,17 +36,8 @@ const AccuracyReportPage = () => {
     );
   }
 
-  const bestSKUs = data?.best_skus || [
-    { product_id: '1001', product_name: 'Shopify Premium Jacket', mape: 1.2 },
-    { product_id: '2001', product_name: 'Vintage Denim Jeans', mape: 3.4 },
-    { product_id: '1002', product_name: 'Modern Linen Dress', mape: 4.5 }
-  ];
-
-  const worstSKUs = data?.worst_skus || [
-    { product_id: '3001', product_name: 'Summer Silk Shorts', mape: 35.8 },
-    { product_id: '4001', product_name: 'Graphic Graphic Tee', mape: 28.5 },
-    { product_id: '1005', product_name: 'Classic Cardigan', mape: 25.9 }
-  ];
+  const bestSKUs = data?.best_performing_skus || [];
+  const worstSKUs = data?.worst_performing_skus || [];
 
   return (
     <div style={{

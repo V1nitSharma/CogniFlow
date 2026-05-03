@@ -7,7 +7,8 @@ import {
   CartesianGrid, 
   Tooltip, 
   ResponsiveContainer,
-  ZAxis
+  ZAxis,
+  Cell
 } from 'recharts';
 import SkeletonLoader from './SkeletonLoader';
 
@@ -39,26 +40,20 @@ const CustomMatrixTooltip = ({ active, payload }) => {
 const InventoryMatrix = ({ data, loading }) => {
   const products = data?.products || [];
 
-  // Transform scatter data from inventory metrics or mock it
-  const scatterData = products.length 
-    ? products.map(p => {
-        const days = Math.floor(Math.random() * 25) + 1;
-        const score = days < 7 ? 95 : days < 14 ? 65 : 20;
-        return {
-          name: p.product_name || `ID: ${p.product_id}`,
-          daysToStockout: days,
-          urgencyScore: score,
-          revenue: Math.random() * 5000 + 500,
-          color: days < 7 ? 'var(--accent-red)' : days < 14 ? 'var(--accent-amber)' : 'var(--accent-teal)'
-        };
-      })
-    : [
-        { name: 'SKU-781A (Red)', daysToStockout: 4, urgencyScore: 92, revenue: 12000, color: 'var(--accent-red)' },
-        { name: 'SKU-042G (Green)', daysToStockout: 12, urgencyScore: 68, revenue: 8000, color: 'var(--accent-amber)' },
-        { name: 'SKU-312C (Blue)', daysToStockout: 18, urgencyScore: 15, revenue: 15000, color: 'var(--accent-teal)' },
-        { name: 'SKU-009F', daysToStockout: 22, urgencyScore: 10, revenue: 6000, color: 'var(--accent-teal)' },
-        { name: 'SKU-105K', daysToStockout: 6, urgencyScore: 85, revenue: 9500, color: 'var(--accent-red)' }
-      ];
+  // Transform scatter data from inventory metrics
+  const scatterData = products.map(p => {
+    const days = p.days_to_stockout === 999 ? 30 : p.days_to_stockout || 0;
+    // Calculate a score for Y-axis if not provided: 100 is critical (0 days), 0 is healthy (30+ days)
+    const score = Math.max(0, Math.min(100, 100 - (days * 3.33))); 
+    
+    return {
+      name: p.product_name || `ID: ${p.product_id}`,
+      daysToStockout: p.days_to_stockout === 999 ? 30 : p.days_to_stockout || 0,
+      urgencyScore: score,
+      revenue: (p.current_stock || 0) * (p.unit_price || 10), // Proxy for bubble size
+      color: days < 7 ? 'var(--accent-red)' : days < 14 ? 'var(--accent-amber)' : 'var(--accent-teal)'
+    };
+  });
 
   const criticalCount = scatterData.filter(d => d.daysToStockout < 7).length;
   const warningCount = scatterData.filter(d => d.daysToStockout >= 7 && d.daysToStockout < 14).length;
@@ -116,7 +111,7 @@ const InventoryMatrix = ({ data, loading }) => {
               <Tooltip content={<CustomMatrixTooltip />} cursor={{ strokeDasharray: '3 3' }} />
               <Scatter name="Products" data={scatterData}>
                 {scatterData.map((entry, index) => (
-                  <circle key={`cell-${index}`} cx={entry.cx} cy={entry.cy} r={6} fill={entry.color} />
+                  <Cell key={`cell-${index}`} fill={entry.color} />
                 ))}
               </Scatter>
             </ScatterChart>

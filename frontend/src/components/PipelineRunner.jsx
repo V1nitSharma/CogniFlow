@@ -80,14 +80,20 @@ const PipelineRunner = ({ productId }) => {
       transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <h4 style={{ fontSize: '0.825rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
-            Run Optimization Engine
-          </h4>
-          <p style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', margin: '0.15rem 0 0' }}>
-            Product SKU: <strong style={{ color: 'var(--accent-purple)' }}>{productId || 'None selected'}</strong>
-          </p>
-        </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
+            <h4 style={{ fontSize: '0.825rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
+              Run Optimization Engine
+            </h4>
+            {productId ? (
+              <p style={{ fontSize: '0.675rem', color: 'var(--text-secondary)', margin: 0 }}>
+                Product SKU: <strong style={{ color: 'var(--accent-purple)' }}>{productId}</strong>
+              </p>
+            ) : (
+              <p style={{ fontSize: '0.625rem', color: 'var(--accent-amber)', margin: 0, fontWeight: 600 }}>
+                Select a product to optimize
+              </p>
+            )}
+          </div>
 
         <button
           onClick={handleRun}

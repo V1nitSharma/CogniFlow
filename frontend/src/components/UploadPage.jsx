@@ -162,9 +162,13 @@ const UploadPage = () => {
   const getRowStyle = (col) => {
     const mapped = mapping[col];
     if (mapped === '(skip this column)') return { background: 'rgba(255, 255, 255, 0.02)', color: '#888' };
-    if (!mapped) return { background: 'rgba(229, 77, 77, 0.1)', border: '1px solid var(--accent-red)' };
-    const bestMatch = profileResult?.suggested_mapping?.[col];
-    if (bestMatch === mapped) return { background: 'rgba(29, 184, 135, 0.1)', border: '1px solid var(--accent-teal)' };
+    
+    // Check if this column is mapped to a REQUIRED field
+    const isRequiredField = REQUIRED_FIELDS.includes(mapped);
+    if (isRequiredField) return { background: 'rgba(29, 184, 135, 0.15)', border: '1px solid var(--accent-teal)' };
+    
+    if (!mapped || mapped === '') return { background: 'rgba(229, 77, 77, 0.1)', border: '1px solid var(--accent-red)' };
+    
     return { background: 'rgba(245, 166, 35, 0.1)', border: '1px solid var(--accent-amber)' };
   };
 

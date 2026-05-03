@@ -10,26 +10,50 @@ logger = logging.getLogger(__name__)
 def auto_map_columns(columns: List[str]) -> Dict[str, str]:
     """
     Intelligent agent logic to figure out column mapping on its own.
+    Synchronized with the robust alias-registry logic.
     """
-    mapping = {}
+    import re
+    from difflib import SequenceMatcher
     
-    # Define semantic keywords for each backend field
-    patterns = {
-        'product_id': ['sku', 'product_id', 'id', 'item_id', 'code', 'productid', 'product'],
-        'quantity_sold': ['qty', 'quantity', 'sold', 'amount', 'units', 'count', 'sales', 'quantitysold'],
-        'unit_price': ['price', 'cost', 'unit_price', 'rate', 'value', 'mrp', 'selling_price', 'unitprice'],
-        'category': ['dept', 'department', 'category', 'type', 'group', 'aisle', 'collection', 'tags']
+    def normalize(s):
+        return re.sub(r'[^a-z0-9]', '', s.lower())
+    def similar(a, b):
+        if normalize(a) == normalize(b): return 1.0
+        return SequenceMatcher(None, a.lower(), b.lower()).ratio()
+
+    schema_aliases = {
+        "product_id": ["productid", "sku", "itemid", "id", "product", "item", "articleid", "productcode"],
+        "quantity_sold": ["quantitysold", "qty", "quantity", "units", "amount", "sold", "volume", "count", "ordered", "quantityordered", "salesqty", "itemsold"],
+        "date": ["date", "time", "timestamp", "day", "purchasedat", "orderdate", "when", "datetime", "period", "transactiondate"],
+        "unit_price": ["price", "unitprice", "revenue", "sales", "cost", "rate", "value", "unitcost", "sellingprice"],
+        "category": ["category", "dept", "department", "type", "group", "class", "section", "aisle"]
     }
-    
-    lowered_cols = [c.lower() for c in columns]
-    
-    for backend_field, keywords in patterns.items():
-        for i, col in enumerate(lowered_cols):
-            # Check for exact matches or contains
-            if col in keywords or any(k in col for k in keywords):
-                mapping[columns[i]] = backend_field
-                logger.info(f"🧠 Intelligent Mapper: Decided that '{columns[i]}' is '{backend_field}'")
-                break # Found a match for this field
+
+    mapping = {}
+    matched_targets = set()
+
+    for col in columns:
+        best_match = None
+        best_score = 0
+        norm_col = normalize(col)
+        
+        for target, aliases in schema_aliases.items():
+            if target in matched_targets: continue
+            for alias in aliases:
+                norm_alias = normalize(alias)
+                if norm_col == norm_alias: score = 1.0
+                elif 2 <= len(norm_alias) <= 4 and (norm_col.startswith(norm_alias) or norm_col.endswith(norm_alias)): score = 0.9
+                elif len(norm_alias) > 4 and norm_alias in norm_col: score = 0.85
+                else: score = similar(col, alias)
+                
+                if score > 0.7:
+                    if score > best_score:
+                        best_score = score
+                        best_match = target
+        
+        if best_match:
+            mapping[col] = best_match
+            matched_targets.add(best_match)
                 
     return mapping
 
@@ -38,25 +62,36 @@ def process_external_csv(df: pd.DataFrame, user_mapping: Dict[str, str] = None) 
     Normalizes a DataFrame. If user_mapping is empty, uses intelligent auto-mapping.
     Returns: (cleaned_records, error_reports)
     """
-    # 1. Intelligent Mapping (The "Agentic" part)
+    import datetime
+    
+    # 1. Intelligent Mapping
     if not user_mapping:
         user_mapping = auto_map_columns(df.columns.tolist())
     
     # 2. Rename columns
     df = df.rename(columns=user_mapping)
     
-    # 3. Add defaults for missing required columns
-    required_backend_cols = ['product_id', 'quantity_sold', 'unit_price', 'category']
-    for col in required_backend_cols:
-        if col not in df.columns:
-            if col == 'quantity_sold': df[col] = 1
-            elif col == 'unit_price': df[col] = 0.0
-            elif col == 'category': df[col] = "General"
-            else: df[col] = np.nan # product_id is mandatory
-            logger.info(f"ℹ️ Applied default for missing column: {col}")
+    # 3. Add defaults for missing required columns (STRICT SALES MODE)
+    if 'product_id' not in df.columns:
+        # Fallback to index if no product ID found
+        df['product_id'] = range(1000, 1000 + len(df))
+        logger.info("ℹ️ STRICT MODE: Generated dummy product_ids")
+
+    if 'quantity_sold' not in df.columns:
+        df['quantity_sold'] = 1
+        logger.info("ℹ️ STRICT MODE: Applied default quantity_sold = 1")
+
+    if 'unit_price' not in df.columns:
+        df['unit_price'] = 0.0
+        
+    if 'category' not in df.columns:
+        df['category'] = "General"
+
+    if 'date' not in df.columns:
+        df['date'] = datetime.date.today()
 
     # 4. Handle numeric conversions
-    df['product_id'] = pd.to_numeric(df['product_id'], errors='coerce')
+    df['product_id'] = pd.to_numeric(df['product_id'], errors='coerce').fillna(0).astype(int)
     df['quantity_sold'] = pd.to_numeric(df['quantity_sold'], errors='coerce').fillna(1).astype(int)
     df['unit_price'] = pd.to_numeric(df['unit_price'], errors='coerce').fillna(0.0)
 

@@ -3,19 +3,8 @@ import SkeletonLoader from './SkeletonLoader';
 
 const ExplainabilityPanel = ({ isOpen, data, loading }) => {
   // Use either the real SHAP/explainability data from backend or dynamic fallback
-  const shapFeatures = data?.insights?.explainability?.shap_features || [
-    { feature: 'prior_sales_30d', value: 0.42, name: 'prior_sales_30d' },
-    { feature: 'price_discount', value: 0.28, name: 'price_discount' },
-    { feature: 'day_of_week_weekend', value: 0.12, name: 'day_of_week_weekend' },
-    { feature: 'stock_level_alert', value: -0.14, name: 'stock_level_alert' },
-    { feature: 'channel_instacart', value: -0.06, name: 'channel_instacart' },
-  ];
-
-  const logs = data?.insights?.decision_log || [
-    'Chose XGBoost because confidence 0.9 > TFT 0.75',
-    'Confidence adjusted -0.1 due to 30d MAPE = 25.9%',
-    'Inventory raised safety stock (confidence < 0.75)'
-  ];
+  const shapFeatures = data?.insights?.explainability?.shap_features || [];
+  const logs = data?.insights?.decision_log || [];
 
   return (
     <div style={{
@@ -56,33 +45,39 @@ const ExplainabilityPanel = ({ isOpen, data, loading }) => {
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-            {shapFeatures.map((f, idx) => {
-              const val = f.value || f.impact || 0;
-              const isPos = val >= 0;
-              const pct = Math.min(100, Math.abs(val) * 120);
+            {shapFeatures.length > 0 ? (
+              shapFeatures.map((f, idx) => {
+                const val = f.value || f.impact || 0;
+                const isPos = val >= 0;
+                const pct = Math.min(100, Math.abs(val) * 120);
 
-              return (
-                <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
-                    <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{f.feature || f.name}</span>
-                    <span style={{ color: isPos ? 'var(--accent-teal)' : 'var(--accent-red)', fontWeight: 700 }}>
-                      {isPos ? '+' : ''}{(val * 100).toFixed(0)}%
-                    </span>
+                return (
+                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem' }}>
+                      <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{f.feature || f.name}</span>
+                      <span style={{ color: isPos ? 'var(--accent-teal)' : 'var(--accent-red)', fontWeight: 700 }}>
+                        {isPos ? '+' : ''}{(val * 100).toFixed(0)}%
+                      </span>
+                    </div>
+                    
+                    {/* Progress bar */}
+                    <div style={{ width: '100%', background: 'var(--bg-surface)', height: '6px', borderRadius: '3px', overflow: 'hidden', position: 'relative' }}>
+                      <div style={{
+                        width: `${pct}%`,
+                        height: '100%',
+                        background: isPos ? 'var(--accent-teal)' : 'var(--accent-red)',
+                        borderRadius: '3px',
+                        transition: 'width 1s ease-in-out'
+                      }} />
+                    </div>
                   </div>
-                  
-                  {/* Progress bar */}
-                  <div style={{ width: '100%', background: 'var(--bg-surface)', height: '6px', borderRadius: '3px', overflow: 'hidden', position: 'relative' }}>
-                    <div style={{
-                      width: `${pct}%`,
-                      height: '100%',
-                      background: isPos ? 'var(--accent-teal)' : 'var(--accent-red)',
-                      borderRadius: '3px',
-                      transition: 'width 1s ease-in-out'
-                    }} />
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })
+            ) : (
+              <div style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem', fontWeight: 600 }}>
+                Select a product to view AI drivers
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -93,11 +88,17 @@ const ExplainabilityPanel = ({ isOpen, data, loading }) => {
           Model Decision Logs
         </h4>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-          {logs.map((log, i) => (
-            <div key={i} style={{ background: 'var(--bg-surface)', padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.03)', fontSize: '0.675rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-              {log}
+          {logs.length > 0 ? (
+            logs.map((log, i) => (
+              <div key={i} style={{ background: 'var(--bg-surface)', padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid rgba(255, 255, 255, 0.03)', fontSize: '0.675rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                {log}
+              </div>
+            ))
+          ) : (
+            <div style={{ background: 'var(--bg-surface)', padding: '0.75rem', borderRadius: '8px', color: 'var(--text-tertiary)', fontSize: '0.7rem' }}>
+              Waiting for agent activity...
             </div>
-          ))}
+          )}
         </div>
       </div>
     </div>
