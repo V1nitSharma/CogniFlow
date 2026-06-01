@@ -103,3 +103,12 @@ Thumbs.db
 # ===============================
 *.tmp
 *.temp
+
+# ===============================
+# 📦 CogniFlow Custom Exclusions
+# ===============================
+temp_pkgs/
+scratch/
+models/
+lightning_logs/
+frontend/node_modules/

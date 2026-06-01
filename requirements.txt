@@ -11,3 +11,8 @@ pydantic
 pydantic-settings
 python-multipart
 xgboost
+torch
+pytorch-lightning
+pytorch-forecasting
+shap
+redis
