@@ -1,6 +1,8 @@
 import React, { useState, useRef } from 'react';
 import axios from 'axios';
 
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000/api';
+
 const CSVUpload = () => {
   const [status, setStatus] = useState('idle'); // idle, uploading, success, error
   const [message, setMessage] = useState('');
@@ -23,7 +25,7 @@ const CSVUpload = () => {
     formData.append('file', file);
 
     try {
-      const response = await axios.post('/api/ingest/upload-csv', formData, {
+      const response = await axios.post(`${API_BASE_URL}/ingest/upload-csv`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },

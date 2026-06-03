@@ -24,7 +24,7 @@ const AgentGrid = ({ data, loading }) => {
                const allVals = (demand.time_series || []).map(p => p.actual !== undefined ? p.actual : (p.forecast !== undefined ? p.forecast : 0));
                const max = Math.max(...allVals, 1);
                const height = Math.min(100, (v / max) * 100);
-               return <div key={i} style={{ flex: 1, background: 'var(--primary)', height: `${Math.max(10, height)}%`, opacity: 0.2 + (i*0.08), borderRadius: '1px' }} />
+               return <div key={i} style={{ flex: 1, background: 'var(--primary)', height: `${height}%`, opacity: 0.2 + (i*0.08), borderRadius: '1px' }} />
             })}
           </div>
         </div>

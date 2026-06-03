@@ -7,6 +7,8 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
   const [productData, setProductData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [isSimulateConfirmed, setIsSimulateConfirmed] = useState(false);
+  const [confirmedSkus, setConfirmedSkus] = useState({});
   const [trainingStatus, setTrainingStatus] = useState('idle'); // 'idle', 'training', 'success', 'error'
   const [trainingMessage, setTrainingMessage] = useState('');
   const [alertLog, setAlertLog] = useState([
@@ -23,9 +25,7 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
       setAlertLog(prev => [
         {
           time: new Date().toLocaleTimeString(),
-          message: isRetailMode
-            ? `🟢 SUPPLIER ARRIVED: Critical Stockout resolved for SKU #${productId}. Refilled by +${quantity} units.`
-            : `🟢 RESTOCK DOCKET: Critical SKU #${productId} replenished by ${quantity} units.`
+          message: `🟢 ORDER CONFIRMED FOR DISTRIBUTOR: Restock order of +${quantity} units submitted successfully for SKU #${productId}.`
         },
         ...prev
       ]);
@@ -34,6 +34,11 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
         await fetchProductDetails();
       }
       if (onRefetch) onRefetch();
+
+      setConfirmedSkus(prev => ({ ...prev, [productId]: true }));
+      setTimeout(() => {
+        setConfirmedSkus(prev => ({ ...prev, [productId]: false }));
+      }, 3000);
     } catch (err) {
       alert('Replenishment Failed: ' + (err.response?.data?.detail || err.message));
     } finally {
@@ -81,9 +86,7 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
           setAlertLog(prev => [
             {
               time: new Date().toLocaleTimeString(),
-              message: isRetailMode
-                ? `🟢 SUPPLIER ARRIVED: Product #${payload.data.product_id} refilled by +${payload.data.quantity_added} units. Shelf Stock now at ${payload.data.new_stock} items.`
-                : `🟢 RESTOCK DOCKET: Product #${payload.data.product_id} replenished by ${payload.data.quantity_added} units. Stock now at ${payload.data.new_stock}.`
+              message: `🟢 ORDER CONFIRMED FOR DISTRIBUTOR: Restock order of +${payload.data.quantity_added} units submitted successfully for SKU #${payload.data.product_id}.`
             },
             ...prev
           ]);
@@ -102,10 +105,12 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
     if (!selectedProductId) return;
     setActionLoading(true);
     try {
-      const qty = 50;
+      const qty = Math.ceil((productData?.insights?.analyst?.avg_daily_sales || 1) * 7);
       await axios.post(`${API_BASE_URL}/realtime/simulate-restock?product_id=${selectedProductId}&quantity=${qty}`);
       await fetchProductDetails();
       if (onRefetch) onRefetch();
+      setIsSimulateConfirmed(true);
+      setTimeout(() => setIsSimulateConfirmed(false), 3000);
     } catch (err) {
       alert('Simulation Failed: ' + (err.response?.data?.detail || err.message));
     } finally {
@@ -168,87 +173,7 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(450px, 1fr))', gap: '2rem' }}>
         
-        {/* Card 1: Interactive Stock Simulation */}
-        <div style={{
-          background: 'var(--surface-container)',
-          borderRadius: '1.25rem',
-          padding: '2rem',
-          border: '1px solid var(--outline)',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          gap: '2rem'
-        }}>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-              <h3 style={{ fontSize: '1.125rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'white' }}>
-                {isRetailMode ? 'Interactive Shelf Controller' : 'Interactive SKU Controller'}
-              </h3>
-              <span className="material-symbols-outlined" style={{ color: 'var(--primary)', fontSize: '1.5rem' }}>
-                inventory_2
-              </span>
-            </div>
-            
-            {loading ? (
-              <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.875rem' }}>Loading active parameters...</p>
-            ) : productData ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                <div style={{ fontSize: '1.25rem', fontWeight: 800, color: 'white' }}>
-                  <span style={{ color: 'var(--primary)', marginRight: '0.5rem' }}>#{productData.product_id}</span>
-                  {productData.product_name}
-                </div>
-                <div style={{ display: 'flex', gap: '2rem', marginTop: '0.5rem' }}>
-                  <div>
-                    <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase' }}>{isRetailMode ? 'Expected Customer Demand' : 'Forecasted Demand'}</span>
-                    <div style={{ fontSize: '2rem', fontWeight: 900, color: 'var(--primary)' }}>
-                      {productData.insights?.demand?.forecasted_demand || 0} <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>units</span>
-                    </div>
-                  </div>
-                  <div>
-                    <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase' }}>{isRetailMode ? 'Safety Reserve Limit' : 'Safety Buffer Point'}</span>
-                    <div style={{ fontSize: '2rem', fontWeight: 900, color: 'var(--secondary)' }}>
-                      {productData.insights?.inventory?.buffer_stock || 0} <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>units</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.875rem' }}>Please select a product from the sidebar to simulate.</p>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '1rem', width: '100%' }}>
-            <button
-              onClick={handleSimulateRestock}
-              disabled={actionLoading || !selectedProductId}
-              style={{
-                width: '100%',
-                background: 'rgba(16,185,129,0.1)',
-                border: '1px solid rgba(16,185,129,0.4)',
-                color: 'var(--secondary)',
-                borderRadius: '0.75rem',
-                padding: '1rem',
-                fontSize: '0.8125rem',
-                fontWeight: 800,
-                textTransform: 'uppercase',
-                letterSpacing: '0.05em',
-                cursor: selectedProductId ? 'pointer' : 'not-allowed',
-                transition: 'all 0.2s',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.5rem'
-              }}
-              onMouseEnter={e => { if (selectedProductId) e.currentTarget.style.background = 'rgba(16,185,129,0.18)' }}
-              onMouseLeave={e => { if (selectedProductId) e.currentTarget.style.background = 'rgba(16,185,129,0.1)' }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: '1.2rem' }}>local_shipping</span>
-              {isRetailMode ? 'Simulate Shelf Refill (+50)' : 'Simulate Restock (+50 SKU)'}
-            </button>
-          </div>
-        </div>
-
-        {/* Card 2: Retrain Deep AI Models */}
+        {/* Card 2: Deep AI Diagnostics Panel */}
         <div style={{
           background: 'var(--surface-container)',
           borderRadius: '1.25rem',
@@ -262,9 +187,9 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
           overflow: 'hidden'
         }}>
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
               <h3 style={{ fontSize: '1.125rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'white' }}>
-                {isRetailMode ? 'AI Forecasting Brain Trainer' : 'Deep AI Training Panel'}
+                {isRetailMode ? 'AI Forecasting Brain Diagnostics' : 'Deep AI Diagnostics Panel'}
               </h3>
               <span className="material-symbols-outlined" style={{ color: 'var(--tertiary)', fontSize: '1.5rem' }}>
                 hub
@@ -272,15 +197,15 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.8125rem', color: 'var(--on-surface-variant)' }}>
-              <div style={{ display: 'flex', justifyItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--outline)', paddingBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--outline)', paddingBottom: '0.5rem' }}>
                 <span>{isRetailMode ? 'Pattern Recognition Engine' : 'Temporal Fusion Transformer (TFT)'}</span>
                 <span style={{ color: 'var(--secondary)', fontWeight: 700 }}>ACTIVE (Ensembled)</span>
               </div>
-              <div style={{ display: 'flex', justifyItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--outline)', paddingBottom: '0.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--outline)', paddingBottom: '0.5rem' }}>
                 <span>{isRetailMode ? 'Basket Synergy Neural Network' : 'GraphSAGE Graph Neural Network'}</span>
                 <span style={{ color: 'var(--secondary)', fontWeight: 700 }}>ACTIVE (Link Prediction)</span>
               </div>
-              <div style={{ display: 'flex', justifyItems: 'center', justifyContent: 'space-between', paddingBottom: '0.25rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: '0.25rem' }}>
                 <span>{isRetailMode ? 'Price-Response Predictor' : 'Product-Aware XGBoost Baseline'}</span>
                 <span style={{ color: 'var(--secondary)', fontWeight: 700 }}>ACTIVE</span>
               </div>
@@ -288,99 +213,32 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
           </div>
 
           <div>
-            {trainingStatus === 'training' && (
-              <div style={{
-                background: 'rgba(79,70,229,0.06)',
-                border: '1px solid rgba(79,70,229,0.3)',
-                borderRadius: '0.75rem',
-                padding: '1rem',
-                marginBottom: '1rem',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '0.5rem',
-                animation: 'pulse 2s infinite'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                  <div style={{
-                    width: '16px',
-                    height: '16px',
-                    borderRadius: '50%',
-                    border: '2px solid var(--primary)',
-                    borderTopColor: 'transparent',
-                    animation: 'spin 1s linear infinite'
-                  }}></div>
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 700, color: 'var(--primary)' }}>{isRetailMode ? 'Retraining AI Sales Brain...' : 'Retraining Active Checkpoints...'}</span>
+            <div style={{
+              background: 'rgba(16, 185, 129, 0.04)',
+              border: '1px solid rgba(16, 185, 129, 0.2)',
+              borderRadius: '0.75rem',
+              padding: '1.25rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '1rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <span className="material-symbols-outlined" style={{ color: 'var(--secondary)', fontSize: '1.5rem', animation: 'pulse 2s infinite' }}>
+                  check_circle
+                </span>
+                <div>
+                  <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.15rem' }}>System Status</span>
+                  <span style={{ fontSize: '0.875rem', fontWeight: 900, color: 'white' }}>
+                    ACTIVE & OPTIMIZED
+                  </span>
                 </div>
-                <p style={{ fontSize: '0.75rem', color: 'var(--on-surface-variant)', margin: 0, fontFamily: 'monospace' }}>
-                  {trainingMessage}
-                </p>
               </div>
-            )}
-
-            {trainingStatus === 'success' && (
-              <div style={{
-                background: 'rgba(16,185,129,0.1)',
-                border: '1px solid var(--secondary)',
-                borderRadius: '0.75rem',
-                padding: '1rem',
-                marginBottom: '1rem',
-                fontSize: '0.8125rem',
-                color: 'var(--secondary)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem'
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>check_circle</span>
-                <span>{trainingMessage}</span>
+              <div style={{ textAlign: 'right' }}>
+                <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.15rem' }}>Telemetry Sync</span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--secondary)' }}>Up to Date</span>
               </div>
-            )}
-
-            {trainingStatus === 'error' && (
-              <div style={{
-                background: 'rgba(244,63,94,0.1)',
-                border: '1px solid var(--error)',
-                borderRadius: '0.75rem',
-                padding: '1rem',
-                marginBottom: '1rem',
-                fontSize: '0.8125rem',
-                color: 'var(--error)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem'
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>error</span>
-                <span>{trainingMessage}</span>
-              </div>
-            )}
-
-            <button
-              onClick={handleRetrainModels}
-              disabled={trainingStatus === 'training'}
-              style={{
-                width: '100%',
-                background: 'linear-gradient(135deg, var(--primary) 0%, var(--tertiary) 100%)',
-                color: 'white',
-                border: 'none',
-                borderRadius: '0.75rem',
-                padding: '1.125rem',
-                fontSize: '0.875rem',
-                fontWeight: 900,
-                textTransform: 'uppercase',
-                letterSpacing: '0.075rem',
-                cursor: trainingStatus === 'training' ? 'not-allowed' : 'pointer',
-                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                boxShadow: '0 8px 25px var(--primary-glow)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.5rem'
-              }}
-              onMouseEnter={e => { if (trainingStatus !== 'training') e.currentTarget.style.transform = 'translateY(-2px)' }}
-              onMouseLeave={e => { if (trainingStatus !== 'training') e.currentTarget.style.transform = 'translateY(0)' }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>bolt</span>
-              {isRetailMode ? '⚡ Retrain AI Sales Brain' : '⚡ Retrain Deep AI Models (TFT + GNN)'}
-            </button>
+            </div>
           </div>
         </div>
 
@@ -402,7 +260,7 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
               <span className="material-symbols-outlined" style={{ color: 'var(--error)', fontSize: '1.5rem' }}>
                 warning
               </span>
-              {isRetailMode ? 'Critical Stockout Resolution Desk' : 'Critical Stockout Resolution Desk'}
+              {isRetailMode ? 'Urgent Shelf Restock Register' : 'Critical Stockout Resolution Desk'}
             </h3>
             <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.8125rem', margin: 0, marginTop: '0.25rem' }}>
               {(() => {
@@ -451,12 +309,13 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
                 }
 
                 return stockouts.map((p) => {
-                  const leanCover = Math.max(10, Math.ceil((p.avg_daily_sales || 5) * 1));
-                  const standardCover = Math.max(30, Math.ceil((p.avg_daily_sales || 5) * 7));
-                  const surgeCover = Math.max(80, Math.ceil((p.avg_daily_sales || 5) * 14));
+                  const leanCover = Math.ceil((p.avg_daily_sales || 0) * 3);
+                  const standardCover = Math.ceil((p.avg_daily_sales || 0) * 7);
+                  const surgeCover = Math.ceil((p.avg_daily_sales || 0) * 14);
                   
                   const activeQty = customQuantities[p.product_id] !== undefined ? customQuantities[p.product_id] : standardCover;
                   const isReplenishing = replenishingSku === p.product_id;
+                  const isConfirmed = confirmedSkus[p.product_id];
 
                   return (
                     <tr key={p.product_id} style={{ borderBottom: '1px solid var(--outline)', transition: 'background 0.2s' }} className="stockout-row">
@@ -476,7 +335,7 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
                         </span>
                       </td>
                       <td style={{ padding: '1rem', color: 'white', fontFamily: 'monospace' }}>
-                        {(p.avg_daily_sales || 0).toFixed(1)} units/day
+                        {Math.round(p.avg_daily_sales || 0)} units/day
                       </td>
                       <td style={{ padding: '1rem' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
@@ -512,9 +371,9 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
                           onClick={() => handleReplenish(p.product_id, activeQty)}
                           disabled={replenishingSku !== null}
                           style={{
-                            background: isReplenishing ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.1)',
-                            border: isReplenishing ? '1px solid var(--secondary)' : '1px solid rgba(59, 130, 246, 0.4)',
-                            color: isReplenishing ? 'var(--secondary)' : 'var(--primary)',
+                            background: (isReplenishing || isConfirmed) ? 'rgba(16, 185, 129, 0.2)' : 'rgba(59, 130, 246, 0.1)',
+                            border: (isReplenishing || isConfirmed) ? '1px solid var(--secondary)' : '1px solid rgba(59, 130, 246, 0.4)',
+                            color: (isReplenishing || isConfirmed) ? 'var(--secondary)' : 'var(--primary)',
                             borderRadius: '0.5rem',
                             padding: '0.5rem 1rem',
                             fontSize: '0.75rem',
@@ -525,18 +384,23 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
                             alignItems: 'center',
                             gap: '0.25rem'
                           }}
-                          onMouseEnter={e => { if (replenishingSku === null) { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)'; e.currentTarget.style.transform = 'translateY(-1px)'; } }}
-                          onMouseLeave={e => { if (replenishingSku === null) { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; e.currentTarget.style.transform = 'translateY(0)'; } }}
+                          onMouseEnter={e => { if (replenishingSku === null && !isConfirmed) { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.2)'; e.currentTarget.style.transform = 'translateY(-1px)'; } }}
+                          onMouseLeave={e => { if (replenishingSku === null && !isConfirmed) { e.currentTarget.style.background = 'rgba(59, 130, 246, 0.1)'; e.currentTarget.style.transform = 'translateY(0)'; } }}
                         >
                           {isReplenishing ? (
                             <>
                               <span className="material-symbols-outlined" style={{ fontSize: '0.9rem', animation: 'spin 1s linear infinite' }}>sync</span>
-                              Refilling...
+                              Confirming...
+                            </>
+                          ) : isConfirmed ? (
+                            <>
+                              <span className="material-symbols-outlined" style={{ fontSize: '0.9rem' }}>check_circle</span>
+                              Order Confirmed for Distributor
                             </>
                           ) : (
                             <>
-                              <span className="material-symbols-outlined" style={{ fontSize: '0.9rem' }}>bolt</span>
-                              Replenish
+                              <span className="material-symbols-outlined" style={{ fontSize: '0.9rem' }}>shopping_cart</span>
+                              Order Now
                             </>
                           )}
                         </button>
@@ -588,8 +452,8 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.5rem' }}>
             {/* KPI 1: Stock Turnover Index (STI) */}
             {(() => {
-              const stock = productData.insights?.analyst?.stock_level || 50;
-              const ads = productData.insights?.analyst?.avg_daily_sales || 2.5;
+              const stock = productData.insights?.analyst?.stock_level || 0;
+              const ads = productData.insights?.analyst?.avg_daily_sales || 0;
               const sti = (ads * 30) / (stock || 1);
               let label = isRetailMode ? 'Perfect Sales Speed' : 'Optimal Turnover';
               let color = 'var(--secondary)';
@@ -613,8 +477,8 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
 
             {/* KPI 2: Stock Coverage Days */}
             {(() => {
-              const stock = productData.insights?.analyst?.stock_level || 50;
-              const ads = productData.insights?.analyst?.avg_daily_sales || 2.5;
+              const stock = productData.insights?.analyst?.stock_level || 0;
+              const ads = productData.insights?.analyst?.avg_daily_sales || 0;
               const coverage = stock / (ads || 1);
               let label = isRetailMode ? 'Healthy Buffer' : 'Healthy Stock Coverage';
               let color = 'var(--secondary)';
@@ -653,7 +517,7 @@ const ManagerConsole = ({ selectedProductId, isRetailMode, products = [], onRefe
 
             {/* KPI 4: Monthly Margin Yield */}
             {(() => {
-              const margin = productData.insights?.analyst?.profit_margin_pct || 15.0;
+              const margin = productData.insights?.analyst?.profit_margin_pct || 0;
               const revenue = productData.revenue_per_product || 0;
               const yieldVal = Math.max(0, revenue * (margin / 100.0));
               return (

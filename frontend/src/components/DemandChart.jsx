@@ -71,7 +71,7 @@ const DemandChart = ({ data, loading, granularity, isRetailMode, onGranularityCh
   return (
     <section style={{
       display: 'grid',
-      gridTemplateColumns: '1fr auto',
+      gridTemplateColumns: '1fr',
       gap: '2.5rem',
       alignItems: 'start',
       opacity: loading ? 0.6 : 1,
@@ -186,6 +186,7 @@ const DemandChart = ({ data, loading, granularity, isRetailMode, onGranularityCh
                   content={({ active, payload, label }) => {
                     if (active && payload && payload.length) {
                       const isFuture = payload[0].payload.isFuture;
+                      const insightReason = payload[0].payload.insight_reason;
                       return (
                         <div style={{ 
                           background: 'rgba(10, 10, 12, 0.95)', 
@@ -218,6 +219,20 @@ const DemandChart = ({ data, loading, granularity, isRetailMode, onGranularityCh
                               <span style={{ color: 'white', fontSize: '0.875rem', fontWeight: 900 }}>{entry.value.toFixed(0)}</span>
                             </div>
                           ))}
+                          {insightReason && (
+                            <div style={{ 
+                              marginTop: '1rem', 
+                              paddingTop: '1rem', 
+                              borderTop: '1px solid rgba(255,255,255,0.08)',
+                              display: 'flex',
+                              alignItems: 'flex-start',
+                              gap: '0.5rem',
+                              color: 'var(--accent)'
+                            }}>
+                              <span className="material-symbols-outlined" style={{ fontSize: '1rem', marginTop: '0.1rem' }}>info</span>
+                              <p style={{ fontSize: '0.75rem', fontWeight: 700, margin: 0, lineHeight: 1.4 }}>{insightReason}</p>
+                            </div>
+                          )}
                         </div>
                       );
                     }
@@ -324,77 +339,58 @@ const DemandChart = ({ data, loading, granularity, isRetailMode, onGranularityCh
         </div>
       </div>
 
-      {/* Restock Command Vertical Sidebar */}
-      <div style={{
-        background: 'linear-gradient(180deg, var(--primary) 0%, #312e81 100%)',
-        padding: '2.5rem',
-        borderRadius: '2.5rem',
-        color: 'white',
-        width: '340px',
+      {/* Restock Verdict Section */}
+      <div className="glass-panel" style={{ 
+        marginTop: '1.5rem', 
+        padding: '2rem', 
+        borderRadius: '2rem',
+        background: 'rgba(255, 255, 255, 0.02)',
+        border: '1px solid rgba(255, 255, 255, 0.05)',
         display: 'flex',
-        flexDirection: 'column',
-        boxShadow: '0 30px 60px var(--primary-glow)',
-        position: 'relative',
-        overflow: 'hidden'
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        gap: '2rem'
       }}>
-        {/* Decorative Element */}
-        <div style={{ position: 'absolute', top: '-50px', right: '-50px', width: '150px', height: '150px', background: 'white', opacity: 0.05, borderRadius: '50%' }}></div>
-
-        <div style={{ marginBottom: '2.5rem' }}>
-          <span style={{ fontSize: '0.6875rem', fontWeight: 900, textTransform: 'uppercase', opacity: 0.8, letterSpacing: '0.2em', display: 'block', marginBottom: '0.5rem' }}>
-            {isRetailMode ? 'Shelf Refill' : 'Restock Optimization'}
+        <div style={{ flex: 1, minWidth: '280px' }}>
+          <span style={{ fontSize: '0.6875rem', fontWeight: 900, textTransform: 'uppercase', color: 'var(--accent)', letterSpacing: '0.1em' }}>
+            Orchestrator Restock Verdict
           </span>
-          <h4 style={{ fontSize: '1.25rem', fontWeight: 900 }}>{isRetailMode ? 'AI Order Recommendation' : 'Orchestrator Verdict'}</h4>
+          <h4 style={{ fontSize: '1.25rem', fontWeight: 900, color: 'white', margin: '0.5rem 0' }}>
+            {inventory.decision || 'Scanning Inventory...'}
+          </h4>
+          <p style={{ fontSize: '0.8125rem', color: 'var(--on-surface-variant)', fontWeight: 500, margin: 0 }}>
+            {inventory.reason || 'Assessing inventory levels against dynamic demand projections.'}
+          </p>
         </div>
         
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem', flex: 1 }}>
-          {[
-            { label: isRetailMode ? 'Refill Today' : 'Immediate Restock', value: inventory.multi_verdict?.daily || 0, unit: 'Units' },
-            { label: isRetailMode ? 'Refill Next Week' : 'Weekly Cycle', value: inventory.multi_verdict?.weekly || 0, unit: 'Units' },
-            { label: isRetailMode ? 'Safety Reserve Window' : 'Strategic Buffer', value: Math.round((inventory.multi_verdict?.daily || 0) * 0.15), unit: isRetailMode ? 'Units' : 'Safety' }
-          ].map((item, index) => (
-            <div key={index} style={{ borderLeft: '3px solid rgba(255,255,255,0.2)', paddingLeft: '1.5rem' }}>
-              <div style={{ fontSize: '0.625rem', fontWeight: 800, textTransform: 'uppercase', opacity: 0.7, marginBottom: '0.5rem' }}>{item.label}</div>
-              <div style={{ fontSize: '2.25rem', fontWeight: 900, letterSpacing: '-0.02em' }}>
-                {item.value} <span style={{ fontSize: '0.875rem', opacity: 0.6, fontWeight: 700 }}>{item.unit}</span>
-              </div>
+        <div style={{ display: 'flex', gap: '3rem', flexWrap: 'wrap' }}>
+          <div style={{ borderLeft: '3px solid var(--primary)', paddingLeft: '1.25rem' }}>
+            <div style={{ fontSize: '0.625rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--on-surface-variant)', marginBottom: '0.25rem' }}>
+              Monthly Restock Required
             </div>
-          ))}
-        </div>
-
-        <div style={{ marginTop: '2.5rem', paddingTop: '2rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-          <div style={{ display: 'flex', justifycontent: 'space-between', alignitems: 'center', marginBottom: '1.5rem' }}>
-            <span style={{ fontSize: '0.8125rem', fontWeight: 700 }}>{isRetailMode ? 'Prediction Trust Level' : 'AI Confidence'}</span>
-            <span style={{ fontSize: '1.5rem', fontWeight: 900 }}>{(demand.confidence * 100 || 0).toFixed(0)}%</span>
+            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: 'white' }}>
+              {inventory.multi_verdict?.monthly || 0} <span style={{ fontSize: '0.8125rem', opacity: 0.6, fontWeight: 700 }}>Units</span>
+            </div>
           </div>
-          <button
-            onClick={() => setApproved(!approved)}
-            style={{
-              width: '100%',
-              background: approved ? 'rgba(0,0,0,0.3)' : 'white',
-              color: approved ? 'white' : 'var(--primary)',
-              padding: '1.5rem',
-              borderRadius: '1.25rem',
-              fontWeight: 900,
-              textTransform: 'uppercase',
-              fontSize: '0.8125rem',
-              letterSpacing: '0.05em',
-              border: 'none',
-              cursor: 'pointer',
-              transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-              boxShadow: approved ? 'none' : '0 15px 30px rgba(0,0,0,0.2)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '0.75rem'
-            }}
-          >
-            {approved ? (
-              <><span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>check_circle</span> {isRetailMode ? 'Order Sent Successfully!' : 'Order Confirmed'}</>
-            ) : (
-              isRetailMode ? 'Send Order to Supplier' : 'Execute Optimization'
-            )}
-          </button>
+          
+          <div style={{ borderLeft: '3px solid var(--secondary)', paddingLeft: '1.25rem' }}>
+            <div style={{ fontSize: '0.625rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--on-surface-variant)', marginBottom: '0.25rem' }}>
+              Weekly Refill Requirement
+            </div>
+            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: 'white' }}>
+              {inventory.multi_verdict?.weekly || 0} <span style={{ fontSize: '0.8125rem', opacity: 0.6, fontWeight: 700 }}>Units</span>
+            </div>
+          </div>
+
+          <div style={{ borderLeft: '3px solid var(--accent)', paddingLeft: '1.25rem' }}>
+            <div style={{ fontSize: '0.625rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--on-surface-variant)', marginBottom: '0.25rem' }}>
+              Safety Stock Buffer
+            </div>
+            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: 'white' }}>
+              {inventory.buffer_stock || 0} <span style={{ fontSize: '0.8125rem', opacity: 0.6, fontWeight: 700 }}>Units</span>
+            </div>
+          </div>
         </div>
       </div>
     </section>

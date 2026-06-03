@@ -64,7 +64,8 @@ const ReportsSection = ({ data, loading, granularity = 'daily' }) => {
       const hist = demand.historical_avg || 0;
       const fore = demand.forecasted_demand || 0;
       const diff = ((fore - hist) / (hist || 1));
-      if (Math.abs(diff) < 0.05) return "Stable";
+      const TREND_THRESHOLD = 0.05;
+      if (Math.abs(diff) < TREND_THRESHOLD) return "Stable";
       return diff > 0 ? "Growing" : "Declining";
     })(),
   };
@@ -111,10 +112,10 @@ const ReportsSection = ({ data, loading, granularity = 'daily' }) => {
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1.5rem' }}>
           {[
-            { label: 'Inventory Health', value: reportSummary.inventory_health, sub: inventory.reason, color: 'var(--primary)', extra: `Stability Index: ${Math.min(100, (inventory.buffer_stock || 15) * 5).toFixed(0)}%` },
+            { label: 'Inventory Health', value: reportSummary.inventory_health, sub: inventory.reason, color: 'var(--primary)', extra: `Stability Index: ${Math.min(100, (inventory.buffer_stock || 0) * 10).toFixed(0)}%` },
             { label: 'Revenue Impact', value: reportSummary.revenue_impact, sub: 'Monthly Uplift', color: 'var(--secondary)' },
             { label: 'Market Trend', value: reportSummary.trend, sub: `Confidence: ${(demand.confidence * 100).toFixed(1)}%`, color: 'var(--tertiary)' },
-            { label: 'Risk Status', value: isAnomaly ? 'CRITICAL' : 'NOMINAL', sub: anomaly.reason || 'No disruptions', color: isAnomaly ? 'var(--error)' : 'var(--on-surface-variant)', extra: `Reliability Score: ${isAnomaly ? '42%' : '98%'}` },
+            { label: 'Risk Status', value: isAnomaly ? 'CRITICAL' : 'NOMINAL', sub: anomaly.reason || 'No disruptions', color: isAnomaly ? 'var(--error)' : 'var(--on-surface-variant)', extra: `Reliability Score: ${isAnomaly ? 'Low' : 'High'} (Model confidence)` },
           ].map((stat, i) => (
             <div key={i} style={{ 
               background: 'rgba(255,255,255,0.02)', 
@@ -157,7 +158,7 @@ const ReportsSection = ({ data, loading, granularity = 'daily' }) => {
               <strong>Scout Agent</strong> detected a <strong>{reportSummary.trend.toLowerCase()}</strong> trend in market velocity for {data.product_name}.
             </li>
             <li style={{ marginBottom: '0.75rem' }}>
-              <strong>Demand Agent</strong> predicts a median requirement of <strong>{demand.daily_forecast || (demand.forecasted_demand / (granularity === 'monthly' ? 30 : (granularity === 'weekly' ? 7 : 1))).toFixed(0)} units per day</strong> (approx. {demand.forecasted_demand?.toFixed(0)} units per {granularity === 'daily' ? 'day' : (granularity === 'weekly' ? 'week' : 'month')}) with a confidence interval of {(demand.confidence * 100).toFixed(0)}%.
+              <strong>Demand Agent</strong> predicts a median requirement of <strong>{demand.daily_forecast || (demand.forecasted_demand / (granularity === 'monthly' ? 30 : (granularity === 'weekly' ? 7 : 1))).toFixed(0)} units per day</strong> (approx. {demand.forecasted_demand?.toFixed(0)} units per {granularity === 'daily' ? 'day' : (granularity === 'weekly' ? 'week' : 'month')}) with a confidence interval of {((demand.confidence || 0) * 100).toFixed(0)}%.
             </li>
             <li>
               <strong>Inventory Agent</strong> recommends a <strong>{inventory.decision}</strong> strategy, ordering <strong>{inventory.restock_qty} units</strong> to mitigate ₹{inventory.profit_leak?.stockout_risk_value} stockout risk.
@@ -214,7 +215,7 @@ const ReportsSection = ({ data, loading, granularity = 'daily' }) => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.8125rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.02)', paddingBottom: '0.5rem' }}>
                 <span style={{ color: 'var(--on-surface-variant)' }}>Current Warehouse Stock:</span>
-                <span style={{ color: 'white', fontWeight: 700 }}>{insights.analyst?.stock_level || 50} units</span>
+                <span style={{ color: 'white', fontWeight: 700 }}>{insights.analyst?.stock_level || 0} units</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.02)', paddingBottom: '0.5rem' }}>
                 <span style={{ color: 'var(--on-surface-variant)' }}>Reorder Point (ROP):</span>
@@ -282,7 +283,7 @@ const ReportsSection = ({ data, loading, granularity = 'daily' }) => {
                 { name: 'Demand Agent', op: 'TFT + XGBoost Ensemble Forecast', params: `p10: ${demand.p10 || 0}, p50: ${demand.forecasted_demand || 0}, p90: ${demand.p90 || 0} units`, status: 'Inferenced', color: 'var(--tertiary)' },
                 { name: 'Inventory Agent', op: 'ROP & Safety Stock Heuristics', params: `Buffer: ${inventory.buffer_stock || 0}, Target order: ${inventory.restock_qty || 0} units`, status: 'Optimized', color: 'var(--accent)' },
                 { name: 'Anomaly Agent', op: 'IsolationForest Signal Check', params: anomaly.reason || 'Variance nominal', status: isAnomaly ? 'ALERT' : 'CLEAN', color: isAnomaly ? 'var(--error)' : 'var(--secondary)' },
-                { name: 'Business Analyst', op: 'Gross revenue & margin advisory', params: `Yielding ${insights.analyst?.profit_margin_pct || 15}% store-wide margins`, status: 'Strategic', color: 'white' }
+                { name: 'Business Analyst', op: 'Gross revenue & margin advisory', params: `Yielding ${insights.analyst?.profit_margin_pct || 0}% store-wide margins`, status: 'Strategic', color: 'white' }
               ].map((row, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: '#f8fafc' }}>
                   <td style={{ padding: '1rem', fontWeight: 800, color: row.color }}>{row.name}</td>

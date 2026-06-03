@@ -112,10 +112,10 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
     const totalStoreDailySales = products.reduce((acc, p) => acc + (p.avg_daily_sales || 0), 0);
     
     // Weighted Store STI (Stock Turnover Index) = Total Units Sold / Total Current Stock
-    const storeSTI = totalStoreStock > 0 ? (totalStoreSold / totalStoreStock).toFixed(2) : "4.5";
+    const storeSTI = totalStoreStock > 0 ? (totalStoreSold / totalStoreStock).toFixed(2) : "0";
     
     // Store Coverage Days = Total Current Stock / Total Avg Daily Sales
-    const storeCoverage = totalStoreDailySales > 0 ? (totalStoreStock / totalStoreDailySales).toFixed(1) : "12.0";
+    const storeCoverage = totalStoreDailySales > 0 ? (totalStoreStock / totalStoreDailySales).toFixed(1) : "0";
 
     // 3. INTENT ROUTING
     
@@ -124,7 +124,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
       setLastTopic('active_sku');
       const p = targetProduct;
       const catData = categories.find(c => c.category.toLowerCase() === p.category.toLowerCase());
-      const margin = catData ? catData.average_margin_pct : 22.64;
+      const margin = catData ? catData.average_margin_pct : 0;
       const verdict = p.stock_level <= 15 ? "⚠️ REORDER" : p.stock_level > 100 ? "💸 LIQUIDATE" : "🟢 HOLD STOCK";
       const coverage = p.avg_daily_sales > 0 ? (p.stock_level / p.avg_daily_sales).toFixed(1) : "0.0";
       const prodSTI = p.stock_level > 0 ? (p.total_units_sold / p.stock_level).toFixed(2) : "Infinite (Shelf Empty)";
@@ -181,7 +181,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
       const cat = targetCategory;
       const catProducts = products.filter(p => p.category.toLowerCase() === cat.category.toLowerCase());
       const catStock = catProducts.reduce((acc, p) => acc + (p.stock_level || 0), 0);
-      const catSTI = catStock > 0 ? (cat.units_sold / catStock).toFixed(2) : "4.8";
+      const catSTI = catStock > 0 ? (cat.units_sold / catStock).toFixed(2) : "0";
       
       return `📈 **Category Performance: ${cat.category}**\n\n` +
              `*   **Total Category Revenue:** ₹${cat.revenue.toLocaleString()}\n` +
@@ -201,7 +201,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
         let response = `🏆 **Top 10 High-Profitable & Top-Selling Items (Ranked by Revenue)**:\n\n`;
         sorted.forEach((item, index) => {
           response += `${index + 1}. **${item.product_name}** (SKU #${item.product_id})\n`;
-          response += `   * Category: ${item.category} | Margin: ${categories.find(c => c.category === item.category)?.average_margin_pct || 22.6}%\n`;
+          response += `   * Category: ${item.category} | Margin: ${categories.find(c => c.category === item.category)?.average_margin_pct || 0}%\n`;
           response += `   * Revenue Contribution: **₹${item.total_revenue.toLocaleString()}** | Sold: ${item.total_units_sold.toLocaleString()} units\n\n`;
         });
         response += `*Strategy:* These products are your key cash-flow drivers. Maintain a high safety buffer (+20%) to prevent any weekend stockout events!`;
@@ -252,7 +252,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
       if (count > 0) {
         return `⚠️ **Dangerously Empty Shelves Alert!**\n\n` +
                `We currently have **${count} products** dangerously low or completely empty. \n\n` +
-               `If we don't replenish them, we will **lose ₹${leak.toLocaleString(undefined, {maximumFractionDigits: 2})} in sales this week** because customers will find empty shelves and walk away.\n\n` +
+               `If we don't replenish them, we will **lose ₹${leak.toLocaleString(undefined, {maximumFractionDigits: 2})} in potential profit margins this week** because customers will find empty shelves and walk away.\n\n` +
                `*Action Plan:* Head to the **Manager Console** and execute the replenishment simulation to restore safety levels!`;
       }
       return `🟢 **SHELVES FULL:** Awesome! All your key product shelves are fully stocked. No immediate empty-shelf risks detected today.`;
@@ -319,7 +319,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
       const totalRev = metrics.total_gross_revenue || 0.0;
       const topCategoryName = categories[0]?.category || "Household";
       const topCategoryRev = categories[0]?.revenue || 0.0;
-      const avgMargin = metrics.average_store_margin_pct || 22.63;
+      const avgMargin = metrics.average_store_margin_pct || 0;
       
       return `🏪 **Store-Wide Revenue Details (Overall Store Income):**\n\n` +
              `*   **Total Gross Revenue:** **₹${totalRev.toLocaleString()}**\n` +
@@ -329,7 +329,218 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
              `*Would you like me to pull up details for a particular category (like Dairy, Bakery, etc.) or a specific SKU product?*`;
     }
 
-    // --- INTENT J: CONFUSED CLARIFICATION ---
+    // --- INTENT J: FAREWELL / THANKS ---
+    const farewells = ['bye', 'goodbye', 'good bye', 'see you', 'thanks', 'thank you', 'thankyou', 'thx', 'farewell', 'take care', 'cya'];
+    const isFarewell = farewells.some(fw => q === fw || q.includes(fw));
+    if (isFarewell) {
+      return `👋 **You're welcome! Happy to help anytime!**\n\n` +
+             `It was great chatting with you. Remember, I'm always here monitoring your store's **${products.length || 0} active SKUs** in real time.\n\n` +
+             `Whenever you need inventory insights, stockout alerts, or category breakdowns, just open me up again. **Your shelves are in good hands!** 🛒\n\n` +
+             `*Come back anytime — I don't take coffee breaks!* ☕`;
+    }
+
+    // --- INTENT K: IDENTITY / HELP ---
+    const isIdentity = q.includes('who are you') || q.includes('what can you do') || q === 'help' || q.includes('your name') || q.includes('what are you') || q.includes('capabilities') || q.includes('features');
+    if (isIdentity) {
+      return `🤖 **I'm the CogniFlow Retail Co-Pilot!**\n\n` +
+             `I'm an AI-powered store assistant embedded directly inside the CogniFlow Intelligence Platform. Here's what I can do for you:\n\n` +
+             `*   🔍 **Search Products** — Ask about any SKU by name or ID for full analytics\n` +
+             `*   📊 **Category Analysis** — Break down revenue, margins, and holding costs per department\n` +
+             `*   🚨 **Track Stockouts** — Identify critically low inventory and suggest reorder quantities\n` +
+             `*   💸 **Capital Leak Detection** — Find overstocked items draining your cash flow\n` +
+             `*   📈 **Explain Metrics** — STI, Coverage Days, Margins explained in plain retail English\n` +
+             `*   🥛 **Expiry Monitoring** — Flag products approaching spoilage with markdown strategies\n` +
+             `*   🧠 **AI System Insights** — Explain how our ML models and agents work\n` +
+             `*   🗺️ **Dashboard Navigation** — Guide you through all 5 pages of the platform\n\n` +
+             `*Just type your question in plain English and I'll handle the rest!*`;
+    }
+
+    // --- INTENT L: COMPLIMENTS ---
+    const compliments = ['good job', 'great work', 'awesome', 'nice work', 'well done', 'amazing', 'brilliant', 'excellent', 'fantastic', 'impressive', 'cool', 'love it', 'perfect'];
+    const isCompliment = compliments.some(c => q === c || q.includes(c));
+    if (isCompliment) {
+      return `😊 **Thank you so much! That means a lot!**\n\n` +
+             `I'm always working behind the scenes to keep your store intelligence sharp and actionable. Glad I could help!\n\n` +
+             `Is there anything else you'd like to explore? I can pull up **stockout alerts**, **category breakdowns**, **expiry risks**, or dive deep into any specific product! 🚀`;
+    }
+
+    // --- INTENT M: ABOUT PROJECT / SYSTEM ---
+    if (q.includes('cogniflow') || q.includes('about system') || q.includes('about project') || q.includes('about this') || q.includes('what is this system') || q.includes('tell me about the platform')) {
+      return `🧠 **About CogniFlow — AI-Powered Multi-Agent Retail Intelligence Platform**\n\n` +
+             `CogniFlow is a **next-generation retail operations platform** that combines multiple AI/ML models with an autonomous agent swarm to deliver real-time store intelligence.\n\n` +
+             `**Core AI Models:**\n` +
+             `*   🌲 **XGBoost** — Gradient-boosted decision trees for baseline demand forecasting\n` +
+             `*   🔮 **Temporal Fusion Transformer (TFT)** — Deep learning model capturing complex temporal patterns, seasonality, and promotional effects\n` +
+             `*   🕸️ **GraphSAGE GNN** — Graph Neural Network analyzing product co-purchase patterns to generate cross-sell recommendations\n\n` +
+             `**Autonomous Agents:**\n` +
+             `*   🔍 **Scout Agent** — Feature engineering from raw sales data\n` +
+             `*   📈 **Demand Agent** — ML-based demand forecasting\n` +
+             `*   📦 **Inventory Agent** — Automated restock decisions\n` +
+             `*   💼 **Analyst Agent** — Financial reporting and advisory\n\n` +
+             `All agents work together in a coordinated swarm to deliver end-to-end retail intelligence from raw data to actionable decisions!`;
+    }
+
+    // --- INTENT N: AI / ML EXPLANATION ---
+    if (q.includes('machine learning') || q.includes('neural network') || q.includes('how does ai work') || q.includes('how does the ai') || q.includes('model') || q.includes('algorithm') || q.includes('xgboost') || q.includes('tft') || q.includes('graphsage') || q.includes('gnn') || q.includes('how does ai')) {
+      setLastTopic('forecast');
+      return `🧠 **CogniFlow's 3-Model AI Ensemble Architecture**\n\n` +
+             `Our system uses a powerful **3-model ensemble** that combines different AI approaches for maximum accuracy:\n\n` +
+             `**1. 🌲 XGBoost (Baseline Demand Predictor)**\n` +
+             `*   Gradient-boosted decision trees that analyze historical sales patterns\n` +
+             `*   Captures feature relationships: price elasticity, day-of-week effects, stock levels\n` +
+             `*   Fast, interpretable, and highly accurate for tabular retail data\n\n` +
+             `**2. 🔮 Temporal Fusion Transformer (TFT)**\n` +
+             `*   Deep learning architecture designed specifically for time-series forecasting\n` +
+             `*   Captures complex **seasonal patterns**, **promotional lift**, and **trend shifts**\n` +
+             `*   Uses multi-head attention to focus on the most important time steps\n\n` +
+             `**3. 🕸️ GraphSAGE GNN (Co-Purchase Graph)**\n` +
+             `*   Graph Neural Network that maps product relationships as a **co-purchase graph**\n` +
+             `*   If customers who buy Product A also buy Product B, the GNN learns that link\n` +
+             `*   Generates **cross-sell recommendations** and **demand spillover predictions**\n\n` +
+             `*The 3 models vote together — XGBoost provides the baseline, TFT adjusts for time patterns, and GNN adds relational intelligence. This ensemble is far more robust than any single model!*`;
+    }
+
+    // --- INTENT O: AGENT EXPLANATION ---
+    if (q.includes('agents') || q.includes('tell me about agents') || q.includes('swarm') || q.includes('agent system') || q.includes('what agents')) {
+      return `🤖 **CogniFlow's 4-Agent Autonomous Swarm**\n\n` +
+             `Our platform runs **4 specialized AI agents** that work together in a coordinated pipeline:\n\n` +
+             `**1. 🔍 Scout Agent (Feature Engineering)**\n` +
+             `*   Ingests raw sales transactions and product catalog data\n` +
+             `*   Engineers 20+ demand features: rolling averages, price deltas, seasonality flags, shelf-life urgency scores\n` +
+             `*   Prepares the feature matrix for downstream ML models\n\n` +
+             `**2. 📈 Demand Agent (ML Forecasting)**\n` +
+             `*   Runs the 3-model ensemble (XGBoost + TFT + GraphSAGE GNN)\n` +
+             `*   Produces 7-day and 30-day demand forecasts per SKU\n` +
+             `*   Calculates confidence intervals and prediction uncertainty\n\n` +
+             `**3. 📦 Inventory Agent (Restock Decisions)**\n` +
+             `*   Compares forecasted demand against current stock levels\n` +
+             `*   Applies safety stock formula: **Safety Stock = Z × σ × √(Lead Time)**\n` +
+             `*   Issues verdicts: **REORDER**, **HOLD**, or **LIQUIDATE** per SKU\n\n` +
+             `**4. 💼 Analyst Agent (Financial Reporting)**\n` +
+             `*   Aggregates all pipeline outputs into financial summaries\n` +
+             `*   Calculates margin leaks, carrying costs, and stockout revenue risks\n` +
+             `*   Generates the **Global Store Report** with category breakdowns and advisory notes\n\n` +
+             `*All 4 agents execute in sequence: Scout → Demand → Inventory → Analyst, forming a complete intelligence pipeline from raw data to business decisions!*`;
+    }
+
+    // --- INTENT P: EXPIRY / SPOILAGE ---
+    if (q.includes('expir') || q.includes('spoil') || q.includes('shelf life') || q.includes('freshness') || q.includes('perish')) {
+      setLastTopic('expiry');
+      const expiryProducts = products.filter(p => p.expiry_status === 'CRITICAL' || p.expiry_status === 'WARNING');
+      const criticalCount = expiryProducts.filter(p => p.expiry_status === 'CRITICAL').length;
+      const warningCount = expiryProducts.filter(p => p.expiry_status === 'WARNING').length;
+
+      if (expiryProducts.length > 0) {
+        const sorted = [...expiryProducts].sort((a, b) => (a.days_remaining || 999) - (b.days_remaining || 999)).slice(0, 5);
+        let response = `🥛 **Freshness & Spoilage Risk Audit (${expiryProducts.length} Items Flagged)**\n\n` +
+                       `*   🔴 **Critical Expiry:** **${criticalCount} items** — approaching spoilage deadline\n` +
+                       `*   🟡 **Warning Expiry:** **${warningCount} items** — shelf life running low\n\n` +
+                       `**Top ${sorted.length} Most Urgent Items:**\n\n`;
+        sorted.forEach((p, index) => {
+          const isCritical = p.expiry_status === 'CRITICAL';
+          const action = isCritical ? '🔴 Flat 50% Markdown immediately' : '🟡 25% Dynamic Cashback promotion';
+          response += `${index + 1}. **${p.product_name}** (SKU #${p.product_id})\n` +
+                      `   * Days Remaining: **${p.days_remaining || 'N/A'} days** | Status: **${p.expiry_status}**\n` +
+                      `   * Stock on Shelf: **${p.stock_level} units** | At Risk Value: **₹${(p.stock_level * p.avg_price).toLocaleString()}**\n` +
+                      `   * Suggested Action: ${action}\n\n`;
+        });
+        if (expiryProducts.length > 5) {
+          response += `*...and ${expiryProducts.length - 5} more items with expiry concerns in the database.*\n\n`;
+        }
+        response += `*Strategy:* It's better to sell at a discount and recover partial revenue than to dispose of expired stock at 100% loss. Act fast on the critical items!`;
+        return response;
+      }
+      return `🟢 **FRESHNESS CHECK PASSED:** Great news! No products are currently flagged as CRITICAL or WARNING for expiry. Your shelf rotation strategy is working well!\n\n` +
+             `*I'll keep monitoring. If any items approach their shelf life limits, I'll flag them immediately.*`;
+    }
+
+    // --- INTENT Q: MARGIN / PROFIT (Store-Wide) ---
+    if ((q.includes('margin') || q.includes('profit rate') || q.includes('profit percentage') || q.includes('profit margin')) && !targetProduct) {
+      setLastTopic('metrics');
+      const avgMargin = metrics.average_store_margin_pct || 0;
+      let response = `💰 **Store-Wide Profit Margin Analysis**\n\n` +
+                     `*   **Average Store Margin:** **${avgMargin}%** (rolling 30-day weighted average)\n\n`;
+      if (categories.length > 0) {
+        response += `**Per-Category Margin Breakdown:**\n\n`;
+        [...categories].sort((a, b) => b.average_margin_pct - a.average_margin_pct).forEach((cat, i) => {
+          const indicator = cat.average_margin_pct >= avgMargin ? '🟢' : '🔻';
+          response += `${i + 1}. ${indicator} **${cat.category}** — Margin: **${cat.average_margin_pct}%** | Revenue: ₹${cat.revenue.toLocaleString()}\n`;
+        });
+        response += `\n*Categories marked 🟢 are above-average performers. Categories marked 🔻 may benefit from pricing optimization or promotional strategy adjustments.*`;
+      }
+      return response;
+    }
+
+    // --- INTENT R: CATEGORY BREAKDOWN ---
+    if (q.includes('all categories') || q.includes('category breakdown') || q.includes('department breakdown') || q.includes('all departments') || q.includes('category overview')) {
+      setLastTopic('metrics');
+      if (categories.length > 0) {
+        let response = `📊 **Full Category Performance Breakdown (${categories.length} Departments)**\n\n`;
+        [...categories].sort((a, b) => b.revenue - a.revenue).forEach((cat, i) => {
+          response += `${i + 1}. **${cat.category}**\n` +
+                      `   * Revenue: **₹${cat.revenue.toLocaleString()}** | Units Sold: ${cat.units_sold.toLocaleString()}\n` +
+                      `   * Profit Margin: **${cat.average_margin_pct}%** | Carrying Cost: ₹${(cat.estCarryingCost || 0).toLocaleString()}/mo\n\n`;
+        });
+        response += `*Strategy:* Focus promotional budgets on high-margin categories and consider markdown clearances for categories with disproportionately high carrying costs relative to revenue!`;
+        return response;
+      }
+      return `📊 **Category data is currently loading.** Please wait a moment for the analytics pipeline to refresh and try again!`;
+    }
+
+    // --- INTENT S: DASHBOARD NAVIGATION ---
+    if (q.includes('dashboard') || q.includes('navigate') || q.includes('pages') || q.includes('where do i') || q.includes('how to use') || q.includes('guide me')) {
+      return `🗺️ **CogniFlow Platform Navigation Guide**\n\n` +
+             `The platform has **5 main pages**, each designed for a specific workflow:\n\n` +
+             `**1. 🧠 Intelligence Page**\n` +
+             `*   Store-wide KPI overview with live metrics\n` +
+             `*   Product deep-dive: select any SKU to see full analytics, demand forecasts, and agent verdicts\n\n` +
+             `**2. 👨‍💼 Manager Console**\n` +
+             `*   Restock simulation: click "Simulate Shelf Refill" to trigger AI-powered restocking\n` +
+             `*   AI model training: retrain XGBoost and TFT models on latest sales data\n\n` +
+             `**3. 📊 Business Analyst**\n` +
+             `*   Financial leak reporting: identify capital drains, margin erosion, and stockout losses\n` +
+             `*   Category-level financial deep dives\n\n` +
+             `**4. 📋 Reports**\n` +
+             `*   Historical sales charts and trend analysis\n` +
+             `*   Export-ready data visualizations\n\n` +
+             `**5. 🤖 Agents**\n` +
+             `*   AI system architecture overview\n` +
+             `*   Monitor agent pipeline status and processing logs\n\n` +
+             `*Use the sidebar navigation on the left to switch between pages. I'm available on every page via the chat icon!*`;
+    }
+
+    // --- INTENT T: REAL-TIME / SSE ---
+    if (q.includes('real time') || q.includes('realtime') || q.includes('live') || q.includes('streaming') || q.includes('sse') || q.includes('auto refresh') || q.includes('auto-refresh')) {
+      return `⚡ **Real-Time Streaming Architecture (SSE)**\n\n` +
+             `CogniFlow uses **Server-Sent Events (SSE)** to push live updates to all connected dashboards:\n\n` +
+             `**How It Works:**\n` +
+             `*   📡 Every **sale transaction** or **restock event** recorded in the database triggers an SSE broadcast\n` +
+             `*   🔄 All connected browser dashboards receive the event **instantly** (no page refresh needed)\n` +
+             `*   📊 Metrics, charts, and KPIs automatically **recalculate and re-render** on every event\n` +
+             `*   🧹 Cache eviction ensures you always see the **freshest data** — stale metrics are purged immediately\n` +
+             `*   ⚙️ The feature pipeline **recalculates** product features in real time for the ML models\n\n` +
+             `**Why SSE (not WebSockets)?**\n` +
+             `SSE is a one-way server-to-client channel — perfect for our use case where the server pushes updates and clients just listen. It's simpler, auto-reconnects on failure, and works over standard HTTP!\n\n` +
+             `*This means your dashboard is always live. No manual refresh button needed!*`;
+    }
+
+    // --- INTENT U: DATABASE / TECH STACK ---
+    if (q.includes('database') || q.includes('postgresql') || q.includes('postgres') || q.includes('tech stack') || q.includes('technology') || q.includes('architecture')) {
+      return `🗄️ **CogniFlow Technical Architecture & Data Layer**\n\n` +
+             `**Database: PostgreSQL**\n` +
+             `*   📦 **Sales Table:** 310,000+ transaction records with timestamps, quantities, prices, and promotional flags\n` +
+             `*   🏷️ **Products Table:** 13,000+ SKUs with category, brand, pricing, shelf life, and supplier metadata\n` +
+             `*   🧬 **ProductFeatures Table:** ML-engineered features per SKU — rolling averages, price elasticity, demand velocity, seasonality scores\n\n` +
+             `**Caching Layer:**\n` +
+             `*   ⚡ **Redis** for high-speed metric caching (with automatic fallback to **in-memory cache** if Redis is unavailable)\n` +
+             `*   Cache eviction triggered on every SSE event to ensure data freshness\n\n` +
+             `**Backend:** Node.js + Express REST API with SSE streaming endpoints\n` +
+             `**Frontend:** React 18 with real-time SSE listeners and dynamic chart rendering\n` +
+             `**ML Pipeline:** Python (scikit-learn, PyTorch, DGL) for model training and inference\n\n` +
+             `*The entire stack is designed for sub-second response times from database query to dashboard update!*`;
+    }
+
+    // --- INTENT V: CONFUSED CLARIFICATION ---
     const isConfused = q.includes('understand') || q.includes('confused') || q.includes('what do you mean') || 
                       q.includes('unclear') || q.includes('explain again') || q.includes('simplify') || 
                       q.includes('meaning') || q.includes('help me') || q.includes('too complex') || 
@@ -354,7 +565,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
         return `🔮 **Let's simplify the "AI Sales Predictor" using a Weather Forecast analogy:**\n\nJust like predicting if it will rain tomorrow requires looking at cloud patterns, wind speed, and humidity, predicting how many sodas you will sell next week requires looking at multiple patterns:\n1. **Weekly Seasons:** Does a hot Saturday bring in 3x more soda buyers than a cold Monday?\n2. **Price Shifts:** If you give a ₹10 discount on chips, how many *extra* bags will sell?\n\nOur smart system automatically merges these two brains to give you a highly accurate prediction of what customers will buy next week. This way, you don't order too much or run out.\n\n*Would you like to see the forecast for a specific product on your list?*`;
       }
       if (lastTopic === 'metrics') {
-        return `🏪 **Let's translate your Overall Store Metrics into simple shopkeeper terms:**\n\n* **Dangerously Empty Shelves (Critical Stockout Count):** The number of items that have completely run out. When customers walk in and see empty shelves, they leave disappointed.\n* **Locked-Out Sales Risk (Stockout Revenue Leak):** The actual money you are losing *right now* because customers want to buy items, but you don't have them on shelves.\n* **Rent on Dusty Stock (Monthly Holding Cost):** The money you are wasting by letting too many boxes of slow-moving items pile up in your backroom.\n* **Take-Home Profit Rate (Average Margin):** The average percentage of sales revenue that goes directly into your pocket as pure profit.\n\n*Which of these key numbers would you like to discuss or improve?*`;
+        return `🏪 **Let's translate your Overall Store Metrics into simple shopkeeper terms:**\n\n* **Dangerously Empty Shelves (Critical Stockout Count):** The number of items that have completely run out. When customers walk in and see empty shelves, they leave disappointed.\n* **Locked-Out Profit Risk (Stockout Margin Leak):** The potential profit margin you are losing *right now* because customers want to buy items, but you don't have them on shelves.\n* **Rent on Dusty Stock (Monthly Holding Cost):** The money you are wasting by letting too many boxes of slow-moving items pile up in your backroom.\n* **Take-Home Profit Rate (Average Margin):** The average percentage of sales revenue that goes directly into your pocket as pure profit.\n\n*Which of these key numbers would you like to discuss or improve?*`;
       }
       if (lastTopic === 'active_sku') {
         return `🍎 **Let's explain the Product Advisory Parameters in simple retail words:**\n\n* **Stock on Hand:** The actual physical items currently sitting on your store shelves.\n* **System Verdict:** The smart decision recommending whether you should **REORDER** immediately to avoid empty shelves, or **HOLD** because you already have enough stock.\n* **Sales Speed (Avg Daily Sales):** The average number of items customers buy from you every single day.\n\n*Just click on any product on the left, and I will analyze these parameters for that specific item!*`;
@@ -364,7 +575,7 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
     // --- Default Fallback ---
     setLastTopic('metrics');
     return `💡 **Retail Co-Pilot Assistant:**\n\n` +
-           `I am currently tracking **${products.length || 13000} active product SKUs** in your database.\n\n` +
+           `I am currently tracking **${products.length || 0} active product SKUs** in your database.\n\n` +
            `Ask me anything in plain retail terms! For example:\n` +
            `1. *"What is the revenue of Harpic Lite?"* (Product-specific revenue check)\n` +
            `2. *"Show worst stockouts"* (Stockout list audits)\n` +
@@ -406,6 +617,8 @@ const Chatbot = ({ isOpen, onClose, globalReport, selectedProductData, products 
     "📈 Explain Stock Turnover (STI)",
     "⏳ Explain Coverage Days",
     "🥛 Spoilage/Expiry Risk?",
+    "📊 Category Breakdown",
+    "🤖 How does AI work?",
     "💡 I don't understand"
   ];
 

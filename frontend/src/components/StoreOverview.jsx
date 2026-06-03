@@ -4,24 +4,32 @@ import axios from 'axios';
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000/api';
 
 const formatCurrency = (val) => {
-  if (val >= 1000000) {
-    return `₹${(val / 1000000).toFixed(2)}M`;
+  if (val >= 10000000) {
+    return `₹${(val / 10000000).toFixed(2)}Cr`; // Crores
+  } else if (val >= 100000) {
+    return `₹${(val / 100000).toFixed(2)}L`; // Lakhs
   } else if (val >= 1000) {
-    return `₹${(val / 1000).toFixed(1)}k`;
+    return `₹${(val / 1000).toFixed(1)}k`; // Thousands
   }
   return `₹${val.toFixed(2)}`;
 };
 
 const formatNumber = (val) => {
-  if (val >= 1000) {
+  if (val >= 10000000) {
+    return `${(val / 10000000).toFixed(2)}Cr`;
+  } else if (val >= 100000) {
+    return `${(val / 100000).toFixed(2)}L`;
+  } else if (val >= 1000) {
     return `${(val / 1000).toFixed(1)}k`;
   }
   return val.toString();
 };
 
-const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, products = [] }) => {
+const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, products = [], bundles = [], liveTransactions = [], onRefetch }) => {
   const [activeDetailSection, setActiveDetailSection] = React.useState(null);
   const [isReplenishing, setIsReplenishing] = React.useState(false);
+  const [isConfirmed, setIsConfirmed] = React.useState(false);
+  const [txSearchQuery, setTxSearchQuery] = React.useState('');
   if (loading) {
     return (
       <div style={{
@@ -73,7 +81,10 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
   const advisories = report.analyst_advisory || [];
 
   const maxCategoryRevenue = categories.length > 0 ? Math.max(...categories.map(c => c.revenue)) : 1;
+  const maxCategoryMargin = categories.length > 0 ? Math.max(...categories.map(c => c.average_margin_pct || 0)) : 1;
   const maxPromoUnits = promotions.length > 0 ? Math.max(...promotions.map(p => p.units_sold)) : 1;
+
+  const totalInventoryValuation = products.reduce((acc, p) => acc + ((p.stock_level || 0) * (p.avg_price || 0)), 0);
 
   const kpis = [
     {
@@ -88,15 +99,15 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
       sub: isRetailMode ? 'Total revenue inside our cash vault' : 'Cumulative Transaction Vault'
     },
     {
-      type: 'catalog',
-      label: isRetailMode ? '📦 Items on Our Shelves' : 'Active Catalog Size',
-      value: `${(metrics.active_catalog_products || 0).toLocaleString()} SKUs`,
-      raw: metrics.active_catalog_products,
-      icon: 'inventory_2',
+      type: 'valuation',
+      label: isRetailMode ? '💰 Inventory Asset Value' : 'Inventory Valuation',
+      value: formatCurrency(totalInventoryValuation),
+      raw: totalInventoryValuation,
+      icon: 'account_balance_wallet',
       color: 'var(--tertiary)',
       glow: 'rgba(99, 102, 241, 0.15)',
       textGradient: 'linear-gradient(135deg, #c7d2fe 0%, var(--tertiary) 100%)',
-      sub: isRetailMode ? 'Active product lines on display' : 'Unique Product Offerings'
+      sub: isRetailMode ? 'Total value of all in-hand stock' : 'Value of In-Hand Inventory at Cost'
     },
     {
       type: 'units_sold',
@@ -355,9 +366,9 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
               )}
             </div>
           );
-        } else if (activeDetailSection === 'catalog') {
-          title = isRetailMode ? '📦 Full Catalog SKU Inventory Register' : 'Full Catalog SKU Inventory Register';
-          icon = 'inventory_2';
+        } else if (activeDetailSection === 'valuation') {
+          title = isRetailMode ? '💰 Shop Inventory Value Breakdown' : 'Inventory Valuation SKU Register';
+          icon = 'account_balance_wallet';
           color = 'var(--tertiary)';
           
           dataContent = (
@@ -369,6 +380,8 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                     <th style={{ padding: '1rem' }}>Product Name</th>
                     <th style={{ padding: '1rem' }}>Category</th>
                     <th style={{ padding: '1rem', textAlign: 'right' }}>Stock Level</th>
+                    <th style={{ padding: '1rem', textAlign: 'right' }}>Unit Price</th>
+                    <th style={{ padding: '1rem', textAlign: 'right', color: 'var(--tertiary)' }}>Stock Value</th>
                     <th style={{ padding: '1rem', textAlign: 'right' }}>Daily Velocity</th>
                     <th style={{ padding: '1rem', textAlign: 'center' }}>Status</th>
                   </tr>
@@ -383,7 +396,9 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                         <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: 'white' }}>{p.product_name}</td>
                         <td style={{ padding: '0.85rem 1rem', color: 'var(--on-surface-variant)' }}>{p.category}</td>
                         <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 800 }}>{p.stock_level} units</td>
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>{p.avg_daily_sales} units/day</td>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>₹{p.avg_price.toFixed(2)}</td>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--tertiary)' }}>₹{(p.stock_level * p.avg_price).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</td>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>{Math.round(p.avg_daily_sales)} units/day</td>
                         <td style={{ padding: '0.85rem 1rem', textAlign: 'center' }}>
                           <span style={{ 
                             fontSize: '0.625rem', 
@@ -433,7 +448,7 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                       <td style={{ padding: '0.85rem 1rem', fontWeight: 900, color: 'var(--on-surface-variant)' }}>#{p.product_id}</td>
                       <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: 'white' }}>{p.product_name}</td>
                       <td style={{ padding: '0.85rem 1rem', color: 'var(--on-surface-variant)' }}>{p.category}</td>
-                      <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>{p.avg_daily_sales} units/day</td>
+                      <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>{Math.round(p.avg_daily_sales)} units/day</td>
                       <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--secondary)' }}>{p.total_units_sold.toLocaleString()}</td>
                       <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>₹{p.total_revenue.toLocaleString()}</td>
                     </tr>
@@ -478,21 +493,47 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
           icon = 'error';
           color = 'var(--error)';
           
-          const stockouts = products.filter(p => p.stock_level <= 15).sort((a, b) => a.stock_level - b.stock_level);
+          const stockouts = products.filter(p => (p.stockout_risk || 0) > 0).sort((a, b) => (b.stockout_risk || 0) - (a.stockout_risk || 0));
           
           const handleAutoReplenishAll = async () => {
             setIsReplenishing(true);
             try {
-              for (const p of stockouts) {
-                const targetQty = Math.ceil(p.avg_daily_sales * 30);
-                await axios.post(`${API_BASE_URL}/realtime/simulate-restock?product_id=${p.product_id}&quantity=${targetQty}`);
-              }
+              // Replenish ALL stockout SKUs for at least a week of safety stock
+              await Promise.all(
+                stockouts.map(p => {
+                  const targetQty = Math.ceil((p.avg_daily_sales || 0) * 7);
+                  return axios.post(`${API_BASE_URL}/realtime/simulate-restock?product_id=${p.product_id}&quantity=${targetQty}`);
+                })
+              );
+              setIsConfirmed(true);
+              setTimeout(() => setIsConfirmed(false), 3000);
+              if (onRefetch) onRefetch();
             } catch (err) {
               console.error('Replenishment Error:', err);
               alert('Failed to replenish some items.');
             } finally {
               setIsReplenishing(false);
             }
+          };
+
+          const handleDownloadPOCSV = () => {
+            if (stockouts.length === 0) return;
+            let csvContent = "data:text/csv;charset=utf-8,";
+            csvContent += "SKU ID,Product Name,Category,Stock Left,Weekly Restock Qty,Unit Price (INR),Est. Total Cost (INR)\n";
+            stockouts.forEach(p => {
+              const orderQty = Math.ceil((p.avg_daily_sales || 0) * 7);
+              const estTotal = orderQty * p.avg_price;
+              const escapedName = p.product_name.replace(/"/g, '""');
+              csvContent += `"${p.product_id}","${escapedName}","${p.category}","${p.stock_level}","${orderQty}","${p.avg_price.toFixed(2)}","${estTotal.toFixed(2)}"\n`;
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            const today = new Date().toISOString().slice(0, 10);
+            link.setAttribute("download", `Weekly_Replenishment_Purchase_Order_${today}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
           };
           
           dataContent = (
@@ -503,12 +544,33 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                 </div>
               ) : (
                 <>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginBottom: '1rem' }}>
+                    <button 
+                      onClick={handleDownloadPOCSV}
+                      style={{
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.1)',
+                        color: 'white',
+                        padding: '0.5rem 1rem',
+                        borderRadius: '0.5rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        transition: 'all 0.2s'
+                      }}
+                      onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.08)'}
+                      onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.03)'}
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: '1.1rem' }}>file_download</span>
+                      Download Purchase Order CSV
+                    </button>
                     <button 
                       onClick={handleAutoReplenishAll}
                       disabled={isReplenishing}
                       style={{
-                      background: isReplenishing ? 'rgba(239, 68, 68, 0.5)' : 'var(--error)',
+                      background: (isReplenishing || isConfirmed) ? 'var(--secondary)' : 'var(--error)',
                       color: 'white',
                       border: 'none',
                       padding: '0.5rem 1rem',
@@ -518,10 +580,13 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.5rem',
-                      boxShadow: '0 4px 10px rgba(239, 68, 68, 0.3)'
+                      boxShadow: (isReplenishing || isConfirmed) ? '0 4px 10px rgba(16, 185, 129, 0.3)' : '0 4px 10px rgba(239, 68, 68, 0.3)',
+                      transition: 'all 0.3s ease'
                     }}>
-                      <span className="material-symbols-outlined" style={isReplenishing ? {animation: 'spin 1s linear infinite'} : {}}>{isReplenishing ? 'sync' : 'add_box'}</span>
-                      {isReplenishing ? 'Replenishing...' : `Auto-Replenish All (${stockouts.length})`}
+                      <span className="material-symbols-outlined" style={isReplenishing ? {animation: 'spin 1s linear infinite'} : {}}>
+                        {isReplenishing || isConfirmed ? 'check_circle' : 'shopping_cart'}
+                      </span>
+                      {isReplenishing ? 'Confirming with Distributor...' : isConfirmed ? 'Order Confirmed for Distributor' : 'Order Now (Weekly Stockout Refill)'}
                     </button>
                   </div>
                   <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8125rem' }}>
@@ -531,23 +596,28 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                       <th style={{ padding: '1rem' }}>Product Name</th>
                       <th style={{ padding: '1rem' }}>Category</th>
                       <th style={{ padding: '1rem', textAlign: 'right', color: 'var(--error)' }}>Stock Left</th>
-                      <th style={{ padding: '1rem', textAlign: 'right' }}>Daily Sales</th>
-                      <th style={{ padding: '1rem', textAlign: 'right' }}>Replenishment Target</th>
+                      <th style={{ padding: '1rem', textAlign: 'right', color: 'var(--error)' }}>Weekly Revenue Leak</th>
+                      <th style={{ padding: '1rem', textAlign: 'right' }}>Weekly Restock Target</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {stockouts.slice(0, 15).map((p, idx) => (
+                    {stockouts.slice(0, 20).map((p, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
                         <td style={{ padding: '0.85rem 1rem', fontWeight: 900, color: 'var(--on-surface-variant)' }}>#{p.product_id}</td>
                         <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: 'white' }}>{p.product_name}</td>
                         <td style={{ padding: '0.85rem 1rem', color: 'var(--on-surface-variant)' }}>{p.category}</td>
                         <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--error)' }}>{p.stock_level} units</td>
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>{p.avg_daily_sales} units/day</td>
-                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--primary)' }}>+{Math.ceil(p.avg_daily_sales * 30)} units</td>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--error)' }}>₹{(p.stockout_risk || 0).toLocaleString(undefined, {maximumFractionDigits: 2})}</td>
+                        <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--primary)' }}>+{Math.ceil((p.avg_daily_sales || 0) * 7)} units</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                {stockouts.length > 20 && (
+                  <p style={{ margin: '1rem', fontSize: '0.75rem', color: 'var(--on-surface-variant)', textAlign: 'center', fontStyle: 'italic' }}>
+                    Showing top 20 items causing the highest revenue leaks out of {stockouts.length} total stockout SKUs.
+                  </p>
+                )}
                 </>
               )}
             </div>
@@ -557,7 +627,7 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
           icon = 'trending_down';
           color = 'var(--accent)';
           
-          const overstocks = products.filter(p => p.stock_level > 100).sort((a, b) => b.stock_level - a.stock_level);
+          const overstocks = products.filter(p => (p.holding_cost || 0) > 0).sort((a, b) => (b.holding_cost || 0) - (a.holding_cost || 0));
           
           dataContent = (
             <div style={{ overflowX: 'auto' }}>
@@ -566,6 +636,7 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                   🟢 No overstocking detected. Shelf space allocation is perfectly balanced.
                 </div>
               ) : (
+                <>
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.8125rem' }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', color: 'var(--on-surface-variant)' }}>
@@ -573,14 +644,21 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                       <th style={{ padding: '1rem' }}>Product Name</th>
                       <th style={{ padding: '1rem' }}>Category</th>
                       <th style={{ padding: '1rem', textAlign: 'right', color: 'var(--accent)' }}>Current Stock</th>
-                      <th style={{ padding: '1rem', textAlign: 'right' }}>Locked Cash</th>
+                      <th style={{ padding: '1rem', textAlign: 'right', color: 'var(--accent)' }}>Carrying Cost / mo</th>
+                      <th style={{ padding: '1rem', textAlign: 'right' }}>Locked Capital</th>
                       <th style={{ padding: '1rem', textAlign: 'center' }}>Suggested Markdown</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {overstocks.slice(0, 15).map((p, idx) => {
+                    {overstocks.slice(0, 30).map((p, idx) => {
                       const isPerishable = p.category.toLowerCase() === 'dairy' || p.category.toLowerCase() === 'bakery';
-                      const markdownPct = isPerishable ? 50 : 25;
+                      let markdownPct = 15; // Base markdown for slight overstock
+                      if (p.holding_cost > 400) markdownPct = 45;      // Severe Overstock
+                      else if (p.holding_cost > 300) markdownPct = 35;  // High Overstock
+                      else if (p.holding_cost > 150) markdownPct = 25;  // Moderate Overstock
+                      
+                      if (isPerishable) markdownPct = markdownPct + 25; // Perishables require aggressive clearance but scales dynamically
+                      
                       const lockedCash = p.stock_level * p.avg_price;
                       return (
                         <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.03)' }}>
@@ -588,6 +666,7 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                           <td style={{ padding: '0.85rem 1rem', fontWeight: 700, color: 'white' }}>{p.product_name}</td>
                           <td style={{ padding: '0.85rem 1rem', color: 'var(--on-surface-variant)' }}>{p.category}</td>
                           <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--accent)' }}>{p.stock_level} units</td>
+                          <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 900, color: 'var(--accent)' }}>₹{(p.holding_cost || 0).toLocaleString(undefined, {maximumFractionDigits: 2})}</td>
                           <td style={{ padding: '0.85rem 1rem', textAlign: 'right', fontWeight: 800 }}>₹{lockedCash.toLocaleString(undefined, {maximumFractionDigits: 2})}</td>
                           <td style={{ padding: '0.85rem 1rem', textAlign: 'center' }}>
                             <span style={{ 
@@ -606,6 +685,12 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
                     })}
                   </tbody>
                 </table>
+                {overstocks.length > 30 && (
+                  <p style={{ margin: '1rem', fontSize: '0.75rem', color: 'var(--on-surface-variant)', textAlign: 'center', fontStyle: 'italic' }}>
+                    Showing top 30 items causing carrying cost leaks out of {overstocks.length} overstocked SKUs.
+                  </p>
+                )}
+                </>
               )}
             </div>
           );
@@ -693,7 +778,7 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.75rem' }}>
             {categories.map((cat, i) => {
-              const widthPct = Math.max(5, (cat.revenue / maxCategoryRevenue) * 100);
+              const widthPct = Math.max(5, ((cat.average_margin_pct || 0) / maxCategoryMargin) * 100);
               return (
                 <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem', fontWeight: 700 }}>
@@ -736,7 +821,8 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
 
       </section>
 
-      {/* NEW SECTION: Live Shelf Stock & SKU Status Board */}
+
+      {/* NEW SECTION: Live Store Transaction Stream */}
       <section className="glass-panel" style={{
         padding: '3rem',
         borderRadius: '2.5rem',
@@ -744,154 +830,299 @@ const StoreOverview = ({ report, loading, isRetailMode, onSelectRandomProduct, p
         border: '1px solid rgba(59, 130, 246, 0.15)',
         background: 'rgba(10, 10, 12, 0.7)'
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2.5rem' }}>
+        <style>{`
+          .tx-row-hover {
+            transition: all 0.2s ease-in-out;
+          }
+          .tx-row-hover:hover {
+            background: rgba(255, 255, 255, 0.02) !important;
+            transform: translateX(4px);
+          }
+          .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+          }
+          .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.01);
+            border-radius: 99px;
+          }
+          .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 99px;
+          }
+          .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.15);
+          }
+          
+          @keyframes slideInDown {
+            from {
+              opacity: 0;
+              transform: translateY(-10px);
+            }
+            to {
+              opacity: 1;
+              transform: translateY(0);
+            }
+          }
+          .animate-tx-row {
+            animation: slideInDown 0.4s ease-out forwards;
+          }
+        `}</style>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1.5rem', marginBottom: '2.5rem' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
-              <span className="material-symbols-outlined" style={{ color: 'var(--secondary)', fontSize: '1.25rem' }}>monitor_heart</span>
+              <span className="material-symbols-outlined" style={{ color: 'var(--secondary)', fontSize: '1.25rem' }}>receipt_long</span>
               <span style={{ fontSize: '0.625rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.15em', color: 'var(--secondary)' }}>
-                {isRetailMode ? 'Live Shelf Stock Monitors' : 'SKU Inventory Telemetry Swarm'}
+                {isRetailMode ? 'Real-Time Register Activity' : 'Live Store Transaction Stream'}
               </span>
             </div>
             <h3 style={{ fontSize: '1.5rem', fontWeight: 950, color: 'white', margin: 0, letterSpacing: '-0.03em' }}>
-              {isRetailMode ? 'Live SKU Shelf Stock Board' : 'Dynamic SKU Inventory Telemetry Board'}
+              {isRetailMode ? 'Store Ledger & Activity Stream' : 'Live Transaction Ledger'}
             </h3>
             <p style={{ color: 'var(--on-surface-variant)', fontSize: '0.75rem', fontWeight: 500, marginTop: '0.35rem', margin: 0 }}>
               {isRetailMode 
-                ? 'Lively simulated shelf inventory counts decrementing and replenishing automatically as transactions stream in.'
-                : 'Real-time database synchronizations of individual SKU stocks, rolling average sales, and agent consensus verdicts.'}
+                ? 'Dynamic stream of sales transactions and stock refills updated live as customers check out.'
+                : 'Real-time database checkouts and warehouse restocking events with margin tracking and stock depth gauges.'}
             </p>
           </div>
-          <span style={{
-            fontSize: '0.625rem',
-            fontWeight: 900,
-            background: 'rgba(16,185,129,0.1)',
-            color: 'var(--secondary)',
-            padding: '0.5rem 1rem',
-            borderRadius: '99px',
-            border: '1px solid rgba(16,185,129,0.2)',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.35rem',
-            animation: 'pulse 2s infinite'
-          }}>
-            <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--secondary)' }}></span>
-            {isRetailMode ? 'Simulating Live Store' : 'TELEMETRY STREAM CONNECTED'}
-          </span>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            {/* Search Input */}
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <span className="material-symbols-outlined" style={{ 
+                position: 'absolute', 
+                left: '1rem', 
+                color: 'var(--on-surface-variant)', 
+                fontSize: '1.1rem' 
+              }}>search</span>
+              <input
+                type="text"
+                placeholder={isRetailMode ? "Search transactions..." : "Search by SKU, Category, Event..."}
+                value={txSearchQuery}
+                onChange={(e) => setTxSearchQuery(e.target.value)}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  borderRadius: '12px',
+                  padding: '0.6rem 1rem 0.6rem 2.5rem',
+                  fontSize: '0.8125rem',
+                  color: 'white',
+                  outline: 'none',
+                  width: '240px',
+                  transition: 'border 0.2s',
+                }}
+                onFocus={(e) => e.target.style.borderColor = 'var(--primary)'}
+                onBlur={(e) => e.target.style.borderColor = 'rgba(255, 255, 255, 0.08)'}
+              />
+              {txSearchQuery && (
+                <button 
+                  onClick={() => setTxSearchQuery('')}
+                  style={{
+                    position: 'absolute',
+                    right: '0.75rem',
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--on-surface-variant)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    padding: 0
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: '1.1rem' }}>close</span>
+                </button>
+              )}
+            </div>
+
+            {/* Total events counter */}
+            <span style={{
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              background: 'rgba(255,255,255,0.05)',
+              color: 'white',
+              padding: '0.6rem 1rem',
+              borderRadius: '12px',
+              border: '1px solid rgba(255,255,255,0.08)'
+            }}>
+              Events: {liveTransactions.length}
+            </span>
+
+            {/* Status Pulse */}
+            <span style={{
+              fontSize: '0.625rem',
+              fontWeight: 900,
+              background: 'rgba(16,185,129,0.1)',
+              color: 'var(--secondary)',
+              padding: '0.6rem 1.2rem',
+              borderRadius: '99px',
+              border: '1px solid rgba(16,185,129,0.2)',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              animation: 'pulse 2s infinite'
+            }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'var(--secondary)' }}></span>
+              STREAM ACTIVE
+            </span>
+          </div>
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
+        <div className="custom-scrollbar" style={{ maxHeight: '420px', overflowY: 'auto', paddingRight: '0.5rem' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--outline)', paddingBottom: '1rem' }}>
+              <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '1rem' }}>
                 <th style={{ padding: '1rem', fontSize: '0.6875rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                  {isRetailMode ? '🍎 Product SKU' : 'SKU ID & Product Name'}
+                  🕒 Time
                 </th>
                 <th style={{ padding: '1rem', fontSize: '0.6875rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                  {isRetailMode ? '🛍️ Department' : 'Category'}
+                  ⚡ Event Type
                 </th>
                 <th style={{ padding: '1rem', fontSize: '0.6875rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                  {isRetailMode ? '🛒 Current Shelf Stock' : 'Active Stock Level'}
+                  🍎 Product Name & SKU
                 </th>
                 <th style={{ padding: '1rem', fontSize: '0.6875rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                  {isRetailMode ? '⚡ Daily Sales Speed' : 'Avg Daily Velocity'}
+                  🛍️ Quantity
                 </th>
                 <th style={{ padding: '1rem', fontSize: '0.6875rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-                  {isRetailMode ? '🩺 Shelf Decision' : 'Agent Consensus Verdict'}
+                  🛒 Current Shelf Stock
+                </th>
+                <th style={{ padding: '1rem', fontSize: '0.6875rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', letterSpacing: '0.1em', textAlign: 'right' }}>
+                  💼 Cash Impact
                 </th>
               </tr>
             </thead>
             <tbody>
-              {products.slice(0, 10).map((prod, idx) => {
-                const stock = prod.stock_level || 0;
-                const buffer = 15; // standard reorder buffer
-                const isCritical = stock <= buffer;
+              {(() => {
+                const filteredTxs = liveTransactions.filter(tx => {
+                  if (!txSearchQuery) return true;
+                  const query = txSearchQuery.toLowerCase();
+                  return (
+                    tx.product_name?.toLowerCase().includes(query) ||
+                    tx.product_id?.toString().includes(query) ||
+                    tx.category?.toLowerCase().includes(query) ||
+                    tx.event?.toLowerCase().includes(query)
+                  );
+                });
 
-                // Dynamically evaluate the consensus status based on live stock levels
-                let statusLabel = 'HOLD';
-                let statusColor = 'var(--secondary)';
-                
-                if (stock === 0 || isCritical) {
-                  statusLabel = 'REORDER';
-                  statusColor = 'var(--error)';
-                } else if (stock > 100) {
-                  statusLabel = 'LIQUIDATE';
-                  statusColor = 'var(--accent)';
-                }
-                
-                if (isRetailMode) {
-                  if (statusLabel === 'REORDER') {
-                    statusLabel = '🚨 Needs Refill';
-                  } else if (statusLabel === 'LIQUIDATE') {
-                    statusLabel = '💸 Too Many Boxes';
-                  } else {
-                    statusLabel = 'Safe (Waiting)';
-                  }
+                if (filteredTxs.length === 0) {
+                  return (
+                    <tr>
+                      <td colSpan={6} style={{ padding: '4rem', textAlign: 'center', color: 'var(--on-surface-variant)', fontSize: '0.875rem', fontWeight: 600 }}>
+                        No transactions found matching your search.
+                      </td>
+                    </tr>
+                  );
                 }
 
-                return (
-                  <tr 
-                    key={idx} 
-                    style={{ 
-                      borderBottom: '1px solid rgba(255,255,255,0.02)',
-                      transition: 'background 0.2s'
-                    }}
-                    className="table-row-hover"
-                  >
-                    <td style={{ padding: '1.25rem 1rem', fontSize: '0.875rem', fontWeight: 800, color: 'white' }}>
-                      <span style={{ color: 'var(--primary)', marginRight: '0.5rem' }}>#{prod.product_id}</span>
-                      {prod.product_name}
-                    </td>
-                    <td style={{ padding: '1.25rem 1rem', fontSize: '0.8125rem', fontWeight: 650, color: 'var(--on-surface-variant)' }}>
-                      {prod.category}
-                    </td>
-                    <td style={{ padding: '1.25rem 1rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                        <span style={{ 
-                          fontSize: '0.875rem', 
-                          fontWeight: 900, 
-                          color: isCritical ? 'var(--error)' : 'white',
-                          minWidth: '3.5rem'
-                        }}>
-                          {stock} units
-                        </span>
-                        {/* Interactive gauge mini-bar */}
-                        <div style={{
-                          width: '60px',
-                          height: '5px',
-                          background: 'rgba(255,255,255,0.02)',
+                return filteredTxs.map((tx, idx) => {
+                  const isSale = tx.event === 'sale';
+                  const prodData = products.find(p => p.product_id === tx.product_id);
+                  const category = tx.category || prodData?.category || 'Grocery';
+                  
+                  // Margin & Financials lookup / calculation
+                  const margin = tx.margin !== undefined ? tx.margin : (prodData?.profit_margin_pct || (12 + (tx.product_id % 15)));
+                  const finalRev = tx.revenue || (isSale ? (tx.transacted_qty * (prodData?.avg_price || 35.00)) : 0);
+                  const unitPrice = prodData ? prodData.avg_price : 45.00;
+                  const qtyVolume = isSale ? tx.transacted_qty : tx.added_qty;
+                  const restockCost = tx.added_qty ? (tx.added_qty * unitPrice * 0.75) : 0;
+
+                  return (
+                    <tr 
+                      key={tx.id || idx} 
+                      className="tx-row-hover animate-tx-row"
+                      style={{ 
+                        borderBottom: '1px solid rgba(255,255,255,0.02)',
+                        background: isSale ? 'rgba(16, 185, 129, 0.005)' : 'rgba(99, 102, 241, 0.005)'
+                      }}
+                    >
+                      {/* Timestamp */}
+                      <td style={{ padding: '1.25rem 1rem', fontSize: '0.8125rem', fontFamily: 'monospace', fontWeight: 700, color: 'var(--on-surface-variant)', letterSpacing: '0.02em' }}>
+                        {tx.timestamp}
+                      </td>
+
+                      {/* Event Pill */}
+                      <td style={{ padding: '1.25rem 1rem' }}>
+                        <span style={{
+                          fontSize: '0.625rem',
+                          fontWeight: 900,
+                          background: isSale ? 'rgba(16, 185, 129, 0.1)' : 'rgba(99, 102, 241, 0.1)',
+                          color: isSale ? 'var(--secondary)' : 'var(--primary)',
+                          padding: '0.35rem 0.75rem',
                           borderRadius: '99px',
-                          overflow: 'hidden'
+                          border: isSale ? '1px solid rgba(16, 185, 129, 0.2)' : '1px solid rgba(99, 102, 241, 0.2)',
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.05em',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem'
                         }}>
-                          <div style={{
-                            width: `${Math.min(100, (stock / 150) * 100)}%`,
-                            height: '100%',
-                            background: isCritical ? 'var(--error)' : 'var(--secondary)',
-                            borderRadius: '99px'
-                          }}></div>
+                          <span style={{ 
+                            width: '4px', 
+                            height: '4px', 
+                            borderRadius: '50%', 
+                            background: isSale ? 'var(--secondary)' : 'var(--primary)' 
+                          }}></span>
+                          {isSale ? (isRetailMode ? 'SALE 🛍️' : 'SALE 💰') : (isRetailMode ? 'REFILL 🚚' : 'RESTOCK 📦')}
+                        </span>
+                      </td>
+
+                      {/* Product SKU and Name */}
+                      <td style={{ padding: '1.25rem 1rem', fontSize: '0.875rem', fontWeight: 800, color: 'white' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                            <span style={{ color: 'var(--primary)', fontSize: '0.75rem', fontFamily: 'monospace' }}>#{tx.product_id}</span>
+                            <span style={{ fontSize: '0.75rem', background: 'rgba(255,255,255,0.04)', color: 'var(--on-surface-variant)', padding: '0.1rem 0.4rem', borderRadius: '4px' }}>
+                              {category}
+                            </span>
+                          </div>
+                          <span>{tx.product_name || `SKU #${tx.product_id}`}</span>
                         </div>
-                      </div>
-                    </td>
-                    <td style={{ padding: '1.25rem 1rem', fontSize: '0.875rem', fontWeight: 700, color: 'var(--on-surface-variant)' }}>
-                      {prod.avg_daily_sales.toFixed(1)}/day
-                    </td>
-                    <td style={{ padding: '1.25rem 1rem' }}>
-                      <span style={{
-                        fontSize: '0.625rem',
-                        fontWeight: 900,
-                        background: isCritical ? 'rgba(244,63,94,0.1)' : 'rgba(16,185,129,0.1)',
-                        color: statusColor,
-                        padding: '0.35rem 0.75rem',
-                        borderRadius: '0.5rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: '0.05em',
-                        display: 'inline-block'
-                      }}>
-                        {statusLabel}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
+                      </td>
+
+                      {/* Volume details */}
+                      <td style={{ padding: '1.25rem 1rem', fontSize: '0.875rem', fontWeight: 800, color: isSale ? 'white' : 'var(--primary)' }}>
+                        {isSale ? `${tx.transacted_qty} units` : `+${tx.added_qty} units`}
+                      </td>
+
+                      {/* Stock recovery with progress bar */}
+                      <td style={{ padding: '1.25rem 1rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                          <span style={{ fontSize: '0.875rem', fontWeight: 900, color: tx.new_stock <= 15 ? 'var(--error)' : 'white' }}>
+                            {tx.new_stock} left
+                          </span>
+                          <div style={{ width: '50px', height: '4px', background: 'rgba(255,255,255,0.03)', borderRadius: '99px', overflow: 'hidden' }}>
+                            <div style={{ 
+                              width: `${Math.min(100, (tx.new_stock / 150) * 100)}%`, 
+                              height: '100%', 
+                              background: tx.new_stock <= 15 ? 'var(--error)' : (isSale ? 'var(--secondary)' : 'var(--primary)'),
+                              borderRadius: '99px'
+                            }}></div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Cash impact and Margin */}
+                      <td style={{ padding: '1.25rem 1rem', textAlign: 'right', fontSize: '0.875rem', fontWeight: 800 }}>
+                        {isSale ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem' }}>
+                            <span style={{ color: 'var(--secondary)' }}>+{formatCurrency(finalRev)}</span>
+                            <span style={{ fontSize: '0.625rem', color: 'var(--on-surface-variant)', fontWeight: 650, letterSpacing: '0.05em' }}>
+                              {margin.toFixed(0)}% MARGIN
+                            </span>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.15rem' }}>
+                            <span style={{ color: 'var(--primary-glow)' }}>-{formatCurrency(restockCost)}</span>
+                            <span style={{ fontSize: '0.625rem', color: 'var(--on-surface-variant)', fontWeight: 650, letterSpacing: '0.05em' }}>
+                              STOCK COST
+                            </span>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                });
+              })()}
             </tbody>
           </table>
         </div>

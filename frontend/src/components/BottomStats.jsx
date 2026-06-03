@@ -13,10 +13,16 @@ const cardBase = {
   minHeight: '120px'
 };
 
+const compactCardBase = {
+  ...cardBase,
+  padding: '0.85rem 1.1rem',
+  minHeight: '90px'
+};
+
 const InventoryTrend = ({ data, loading, isRetailMode }) => {
   const demand = data?.insights?.demand || {};
   const historical = demand.historical_avg || 0;
-  const forecast = demand.forecasted_demand || 1;
+  const forecast = demand.forecasted_demand || 0;
   
   const serviceLevel = historical > 0 ? Math.min(100, (historical / forecast) * 100).toFixed(1) : '0.0';
   const isHealthy = parseFloat(serviceLevel) > 90;
@@ -51,7 +57,7 @@ const InventoryTrend = ({ data, loading, isRetailMode }) => {
             <div key={i} style={{
               flex: 1,
               background: i === 6 ? 'var(--primary)' : 'rgba(255,255,255,0.05)',
-              height: `${Math.max(10, height)}%`,
+              height: `${height}%`,
               borderRadius: '4px',
               boxShadow: i === 6 && height > 0 ? '0 0 12px var(--primary-glow)' : 'none'
             }} />
@@ -100,7 +106,7 @@ const RevenueImpact = ({ data, loading, isRetailMode }) => {
       </div>
       <div style={{ margin: '0.75rem 0' }}>
         <div style={{ height: '6px', background: 'rgba(255,255,255,0.05)', borderRadius: '99px', overflow: 'hidden' }}>
-          <div style={{ width: '65%', height: '100%', background: 'linear-gradient(to right, var(--primary), var(--tertiary))', borderRadius: '99px' }}></div>
+          <div style={{ width: `${Math.min(100, ((data?.metrics?.total_gross_revenue || historical * 30 * unitPrice || 0) / 500000) * 100) || 0}%`, height: '100%', background: 'linear-gradient(to right, var(--primary), var(--tertiary))', borderRadius: '99px' }}></div>
         </div>
       </div>
 
@@ -115,63 +121,63 @@ const RevenueImpact = ({ data, loading, isRetailMode }) => {
 const WastageReduction = ({ data, loading, isRetailMode }) => {
   const inventory = data?.insights?.inventory || {};
   const loss = inventory.profit_leak?.overstock_loss_value || 0;
-  const isSafe = loss < 50;
+  const isSafe = loss < (data?.unit_price || 50);
 
   return (
-    <div style={cardBase} className="glass-card">
+    <div style={compactCardBase} className="glass-card">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <div>
-          <h4 style={{ fontSize: '0.625rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.15em', color: 'var(--on-surface-variant)', marginBottom: '0.5rem' }}>
+          <h4 style={{ fontSize: '0.55rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.12em', color: 'var(--on-surface-variant)', marginBottom: '0.25rem' }}>
             {isRetailMode ? '🥛 Spoilage/Wastage Risk' : 'Wastage Exposure'}
           </h4>
-          <div style={{ fontSize: '1.75rem', fontWeight: 900, color: 'white' }}>
-            <span style={{ fontSize: '1rem', color: 'var(--on-surface-variant)', marginRight: '2px' }}>₹</span>{loss.toFixed(2)}
+          <div style={{ fontSize: '1.25rem', fontWeight: 900, color: 'white' }}>
+            <span style={{ fontSize: '0.8rem', color: 'var(--on-surface-variant)', marginRight: '2px' }}>₹</span>{loss.toFixed(2)}
           </div>
         </div>
         <div style={{ 
           background: isSafe ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)', 
-          padding: '0.5rem', 
-          borderRadius: '10px',
+          padding: '0.35rem', 
+          borderRadius: '8px',
           color: isSafe ? 'var(--secondary)' : 'var(--error)'
         }}>
-          <span className="material-symbols-outlined" style={{ fontSize: '1.5rem' }}>{isSafe ? 'park' : 'warning'}</span>
+          <span className="material-symbols-outlined" style={{ fontSize: '1.2rem' }}>{isSafe ? 'park' : 'warning'}</span>
         </div>
       </div>
 
       <div style={{ 
-        margin: '0.75rem 0',
-        background: 'rgba(255,255,255,0.02)',
-        padding: '0.75rem',
-        borderRadius: '12px',
+        margin: '0.5rem 0',
+        background: 'rgba(255,255,255,0.01)',
+        padding: '0.5rem 0.75rem',
+        borderRadius: '10px',
         border: '1px solid var(--outline)',
         display: 'flex',
         alignItems: 'center',
-        gap: '0.75rem'
+        gap: '0.5rem'
       }}>
         <div style={{ 
-          width: '32px', 
-          height: '32px', 
-          borderRadius: '8px', 
+          width: '24px', 
+          height: '24px', 
+          borderRadius: '6px', 
           background: isSafe ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           color: isSafe ? 'var(--secondary)' : 'var(--error)'
         }}>
-          <span className="material-symbols-outlined" style={{ fontSize: '1rem' }}>{isSafe ? 'check_circle' : 'bolt'}</span>
+          <span className="material-symbols-outlined" style={{ fontSize: '0.8rem' }}>{isSafe ? 'check_circle' : 'bolt'}</span>
         </div>
-        <div style={{ fontSize: '0.6875rem', fontWeight: 700, color: 'white', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+        <div style={{ fontSize: '0.625rem', fontWeight: 700, color: 'white', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
           {isSafe 
-            ? (isRetailMode ? 'Freshness Verified' : 'Sustainability Verified') 
-            : (isRetailMode ? 'Clearance Action Required' : 'Risk Optimization Required')}
+            ? (isRetailMode ? 'Fresh' : 'Sustainability OK') 
+            : (isRetailMode ? 'Markdown Req.' : 'Risk High')}
         </div>
       </div>
 
-      <div style={{ fontSize: '0.75rem', fontWeight: 600, color: isSafe ? 'var(--secondary)' : 'var(--error)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor' }}></div>
+      <div style={{ fontSize: '0.6875rem', fontWeight: 600, color: isSafe ? 'var(--secondary)' : 'var(--error)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+        <div style={{ width: '4px', height: '4px', borderRadius: '50%', background: 'currentColor' }}></div>
         {isSafe 
-          ? (isRetailMode ? 'Freshness Safe (No Waste)' : 'Efficient Stock Cycle') 
-          : (isRetailMode ? 'High Spoilage Danger' : 'Excessive Idle Capital')}
+          ? (isRetailMode ? 'Safe (No Waste)' : 'Safe Cycle') 
+          : (isRetailMode ? 'Spoilage Danger' : 'Excess Idle Capital')}
       </div>
     </div>
   );

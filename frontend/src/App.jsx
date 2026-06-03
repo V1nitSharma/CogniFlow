@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { usePipeline, useGlobalReport, useProducts } from './hooks/useApi';
+import { usePipeline, useGlobalReport, useProducts, useComboBundles } from './hooks/useApi';
 import Sidebar from './components/Sidebar';
 import TopBar from './components/TopBar';
 import HeroSection from './components/HeroSection';
@@ -7,32 +7,94 @@ import AgentGrid from './components/AgentGrid';
 import DemandChart from './components/DemandChart';
 import BottomStats from './components/BottomStats';
 import PipelineLogs from './components/PipelineLogs';
-import Login from './components/Login';
+// Removed Login component import
 import AboutPanel from './components/AboutPanel';
 import Recommendations from './components/Recommendations';
 import ReportsSection from './components/ReportsSection';
 import ManagerConsole from './components/ManagerConsole';
 import StoreOverview from './components/StoreOverview';
 import Chatbot from './components/Chatbot';
+import PromotionsPanel from './components/PromotionsPanel';
+import BusinessAnalyst from './components/BusinessAnalyst';
 import axios from 'axios';
 
 const App = () => {
-  const [user, setUser] = useState(() => {
-    const savedUser = localStorage.getItem('cogniflow_user');
-    return savedUser ? JSON.parse(savedUser) : null;
+  const [user, setUser] = useState({
+    name: "System Admin",
+    email: "admin@cogniflow.local",
+    picture: "https://ui-avatars.com/api/?name=System+Admin&background=6366f1&color=fff"
   });
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return localStorage.getItem('cogniflow_user') !== null;
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState(true);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [granularity, setGranularity] = useState('daily'); 
   const [activePage, setActivePage] = useState('Intelligence');
   const [isChatOpen, setIsChatOpen] = useState(false);
   const [isRetailMode, setIsRetailMode] = useState(false); // Global Retail English Mode toggle
+  const [liveTransactions, setLiveTransactions] = useState([
+    {
+      id: 1,
+      timestamp: new Date(Date.now() - 45000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      event: 'sale',
+      product_id: 1024,
+      product_name: "Amul Taaza Fresh Toned Milk 1L",
+      category: "Dairy",
+      transacted_qty: 2,
+      new_stock: 45,
+      revenue: 148.00,
+      margin: 15
+    },
+    {
+      id: 2,
+      timestamp: new Date(Date.now() - 120000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      event: 'sale',
+      product_id: 3045,
+      product_name: "Fortune Refined Mustard Oil 1L",
+      category: "Grocery",
+      transacted_qty: 1,
+      new_stock: 72,
+      revenue: 175.00,
+      margin: 12
+    },
+    {
+      id: 3,
+      timestamp: new Date(Date.now() - 250000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      event: 'restock',
+      product_id: 5012,
+      product_name: "Cadbury Dairy Milk Silk Chocolate",
+      category: "Snacks",
+      added_qty: 50,
+      new_stock: 120
+    },
+    {
+      id: 4,
+      timestamp: new Date(Date.now() - 400000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      event: 'sale',
+      product_id: 2088,
+      product_name: "Tropicana 100% Orange Juice 1L",
+      category: "Beverages",
+      transacted_qty: 3,
+      new_stock: 14,
+      revenue: 387.00,
+      margin: 21
+    },
+    {
+      id: 5,
+      timestamp: new Date(Date.now() - 600000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+      event: 'sale',
+      product_id: 1042,
+      product_name: "Britannia Marie Gold Biscuits 250g",
+      category: "Bakery",
+      transacted_qty: 4,
+      new_stock: 98,
+      revenue: 120.00,
+      margin: 18
+    }
+  ]);
   
   const { data: pipelineData, loading: pipelineLoading, refetch } = usePipeline(selectedProductId, granularity);
   const { products, refetch: refetchProducts } = useProducts();
   const { report: globalReport, loading: globalLoading, refetch: refetchGlobal } = useGlobalReport();
+  const { bundles: comboBundles, refetch: refetchBundles } = useComboBundles();
 
   // Automatic Store polling interval - Refreshes all metrics every 1 minute
   useEffect(() => {
@@ -40,16 +102,17 @@ const App = () => {
       console.log('1-Minute Auto Refresh: Syncing all store inventory parameters...');
       refetchGlobal();
       refetchProducts();
+      refetchBundles();
       if (selectedProductId) {
         refetch();
       }
     }, 60000); // 1 minute (60 seconds)
     return () => clearInterval(interval);
-  }, [selectedProductId, refetchGlobal, refetchProducts, refetch]);
+  }, [selectedProductId, refetchGlobal, refetchProducts, refetchBundles, refetch]);
 
   // Listen to Server-Sent Events (SSE) live stream to automatically sync dashboard metrics in real-time
   useEffect(() => {
-    const sse = new EventSource('http://localhost:8000/api/realtime/stream');
+    const sse = new EventSource(`http://${window.location.hostname}:8000/api/realtime/stream`);
     sse.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
@@ -57,16 +120,26 @@ const App = () => {
           console.log('Live operation event sensed! Syncing all dashboard indexes...');
           refetchGlobal();
           refetchProducts();
+          refetchBundles();
           if (selectedProductId) {
             refetch();
           }
+
+          // Prepend the new live event to the transactions feed
+          const newTx = {
+            id: Date.now() + Math.random(),
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+            event: payload.event,
+            ...payload.data
+          };
+          setLiveTransactions(prev => [newTx, ...prev].slice(0, 30));
         }
       } catch (err) {
         console.error('SSE Live Stream Event Error:', err);
       }
     };
     return () => sse.close();
-  }, [selectedProductId, refetchGlobal, refetchProducts, refetch]);
+  }, [selectedProductId, refetchGlobal, refetchProducts, refetchBundles, refetch]);
 
   const handleSelectRandomProduct = () => {
     if (products.length > 0) {
@@ -75,13 +148,7 @@ const App = () => {
     }
   };
 
-  if (!isAuthenticated) {
-    return <Login onLoginSuccess={(userData) => {
-      localStorage.setItem('cogniflow_user', JSON.stringify(userData));
-      setUser(userData);
-      setIsAuthenticated(true);
-    }} />;
-  }
+  // Auth check bypassed
 
   const renderContent = () => {
     switch (activePage) {
@@ -101,7 +168,7 @@ const App = () => {
         );
       case 'Manager':
         return (
-          <div className="fade-in">
+          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: '3rem' }}>
             <ManagerConsole 
               selectedProductId={selectedProductId} 
               isRetailMode={isRetailMode}
@@ -112,6 +179,17 @@ const App = () => {
                 refetchGlobal();
               }} 
             />
+            <PromotionsPanel 
+              bundles={comboBundles} 
+              products={products} 
+              isRetailMode={isRetailMode} 
+            />
+          </div>
+        );
+      case 'Business Analyst':
+        return (
+          <div className="fade-in">
+            <BusinessAnalyst isRetailMode={isRetailMode} />
           </div>
         );
       case 'Intelligence':
@@ -124,6 +202,12 @@ const App = () => {
               isRetailMode={isRetailMode}
               onSelectRandomProduct={handleSelectRandomProduct} 
               products={products}
+              bundles={comboBundles}
+              liveTransactions={liveTransactions}
+              onRefetch={() => {
+                refetchGlobal();
+                refetchProducts();
+              }}
             />
           );
         }
@@ -167,14 +251,24 @@ const App = () => {
                 </h3>
               </div>
 
-              <div style={{ display: 'flex', gap: '3rem' }}>
+              <div style={{ display: 'flex', gap: '2.5rem', flexWrap: 'wrap' }}>
                 <div>
                   <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' }}>Category</span>
-                  <span style={{ fontSize: '1.0rem', fontWeight: 800, color: 'white' }}>{analystInfo.category || 'General'}</span>
+                  <span style={{ fontSize: '1.0rem', fontWeight: 850, color: 'white' }}>{analystInfo.category || 'General'}</span>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' }}>Brand</span>
-                  <span style={{ fontSize: '1.0rem', fontWeight: 800, color: 'white' }}>{analystInfo.brand || 'Generic'}</span>
+                  <span style={{ fontSize: '1.0rem', fontWeight: 850, color: 'white' }}>{analystInfo.brand || 'Generic'}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' }}>Shelf Life</span>
+                  <span style={{ fontSize: '1.0rem', fontWeight: 850, color: 'white' }}>{analystInfo.shelf_life_days ? `${analystInfo.shelf_life_days} Days` : '--'}</span>
+                </div>
+                <div>
+                  <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' }}>Weight & Pack</span>
+                  <span style={{ fontSize: '1.0rem', fontWeight: 850, color: 'white' }}>
+                    {analystInfo.weight_g ? `${analystInfo.weight_g}g` : ''} {analystInfo.weight_g && analystInfo.packaging_type ? '•' : ''} {analystInfo.packaging_type || 'Standard'}
+                  </span>
                 </div>
                 <div>
                   <span style={{ fontSize: '0.625rem', fontWeight: 800, color: 'var(--on-surface-variant)', textTransform: 'uppercase', display: 'block', marginBottom: '0.25rem' }}>{isRetailMode ? 'Selling Price' : 'Standard Retail Price'}</span>

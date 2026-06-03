@@ -35,10 +35,10 @@ class AnalystAgent:
 
         # 1. Revenue Leak / Stockout Risk calculation
         if stock <= reorder_level:
-            daily_loss = avg_daily_sales * final_price
+            daily_loss = avg_daily_sales * final_price * (profit_margin / 100.0)
             stockout_risk_value = round(daily_loss * 7.0, 2) # 7-day lead risk
             stockout_status = "CRITICAL / REORDER TRIGGERED"
-            stockout_advisory = f"Inventory level ({stock}) has fallen below reorder threshold ({reorder_level}). Restocking is urgent to avoid losing ₹{stockout_risk_value:.2f} in potential weekly revenue."
+            stockout_advisory = f"Inventory level ({stock}) has fallen below reorder threshold ({reorder_level}). Restocking is urgent to avoid losing ₹{stockout_risk_value:.2f} in potential weekly margin."
         else:
             stockout_risk_value = 0.0
             stockout_status = "SAFE / HEALTHY"
@@ -76,12 +76,15 @@ class AnalystAgent:
         batch_age = (product_id * 7) % min(45, max(1, shelf_life - 3))
         days_remaining = max(1, shelf_life - batch_age)
         
-        if days_remaining < 15:
+        critical_threshold = max(3, int(shelf_life * 0.15)) if shelf_life >= 30 else 3
+        warning_threshold = max(7, int(shelf_life * 0.30)) if shelf_life >= 30 else 7
+
+        if days_remaining <= critical_threshold:
             expiry_status = "CRITICAL EXPIRY ALERT"
-            expiry_advisory = f"Product batch is nearing its expiration date. Introduce a clearance markdown (suggested: 50% Flat clearance discount)."
-        elif days_remaining < 30:
+            expiry_advisory = f"Product batch is nearing its expiration date ({days_remaining} days left). Introduce a clearance markdown (suggested: 50% Flat clearance discount)."
+        elif days_remaining <= warning_threshold:
             expiry_status = "EXPIRY WARNING"
-            expiry_advisory = f"Product batch is expiring within 30 days. Recommend dynamic promotion (suggested: 25% Cashback)."
+            expiry_advisory = f"Product batch is expiring within safety window ({days_remaining} days left). Recommend dynamic promotion (suggested: 25% Cashback)."
 
         # 4. Margin Optimization Opportunities
         # We look at historical price, profit margin, and demand velocity
@@ -107,6 +110,9 @@ class AnalystAgent:
             "avg_daily_sales": round(avg_daily_sales, 2),
             "unit_price": final_price,
             "profit_margin_pct": profit_margin,
+            "shelf_life_days": int(product.shelf_life_days or 180),
+            "packaging_type": product.packaging_type or "Standard",
+            "weight_g": int(product.weight_g or 0),
             "advisory": {
                 "stockout": {
                     "status": stockout_status,
@@ -130,37 +136,42 @@ class AnalystAgent:
             }
         }
 
-    def get_global_store_report(self) -> dict:
+    def get_global_store_report(self, start_date: date = None, end_date: date = None) -> dict:
         """
         Computes store-wide, category-wide, and brand-wide dynamic retail performance analytics.
         Powers the main FMCG Store Operations Dashboard.
         """
-        # Fetch total records and sums
-        total_products = self.db.query(Product).count()
-        total_sales_units = self.db.query(func.sum(Sales.quantity_sold)).scalar() or 0
-        total_revenue = self.db.query(func.sum(Sales.quantity_sold * Sales.final_price)).scalar() or 0.0
-        
-        # Weighted average margin (using a 30-day rolling window to capture active virtual store sales dynamically)
-        latest_date = self.db.query(func.max(Sales.date)).scalar()
-        if latest_date:
-            since_date = latest_date - timedelta(days=30)
-            rolling_rev = self.db.query(func.sum(Sales.quantity_sold * Sales.final_price)).filter(Sales.date >= since_date).scalar() or 0.0
-            if rolling_rev > 0:
-                rolling_margin_weighted = self.db.query(func.sum(Sales.quantity_sold * Sales.final_price * Sales.profit_margin_pct)).filter(Sales.date >= since_date).scalar() or 0.0
-                avg_store_margin = round(float(rolling_margin_weighted / rolling_rev), 2)
+        # Fetch total records and sums for specified timeframe
+        from datetime import date as dt_date
+        if not start_date or not end_date:
+            today = dt_date.today()
+            if today.month >= 4:
+                # Financial year started this year
+                start_date = dt_date(today.year, 4, 1)
             else:
-                avg_store_margin = 22.64 # Fallback to standard baseline average
+                # Financial year started last year
+                start_date = dt_date(today.year - 1, 4, 1)
+            
+            end_date = today
+
+        total_products = self.db.query(Product).count()
+        total_sales_units = self.db.query(func.sum(Sales.quantity_sold)).filter(Sales.date >= start_date, Sales.date <= end_date).scalar() or 0
+        total_revenue = self.db.query(func.sum(Sales.quantity_sold * Sales.final_price)).filter(Sales.date >= start_date, Sales.date <= end_date).scalar() or 0.0
+        
+        # Weighted average margin for this timeframe
+        timeframe_rev = self.db.query(func.sum(Sales.quantity_sold * Sales.final_price)).filter(Sales.date >= start_date, Sales.date <= end_date).scalar() or 0.0
+        if timeframe_rev > 0:
+            timeframe_margin_weighted = self.db.query(func.sum(Sales.quantity_sold * Sales.final_price * Sales.profit_margin_pct)).filter(Sales.date >= start_date, Sales.date <= end_date).scalar() or 0.0
+            avg_store_margin = round(float(timeframe_margin_weighted / timeframe_rev), 2)
         else:
             avg_store_margin = 22.64
 
         # Count of products in stockout state (stock <= reorder_level)
-        # Fetch the latest sale record's stock per product
-        # For simple and extremely performant extraction, we aggregate current stock states
-        # We query the latest stock of each product
+        # Fetch the latest sale record's stock per product up to end_date
         latest_sales_subquery = self.db.query(
             Sales.product_id,
             func.max(Sales.id).label("max_id")
-        ).group_by(Sales.product_id).subquery()
+        ).filter(Sales.date <= end_date).group_by(Sales.product_id).subquery()
 
         active_stocks = self.db.query(
             Sales,
@@ -185,7 +196,7 @@ class AnalystAgent:
             # Stockout evaluation
             if sale.stock <= sale.reorder_level:
                 stockout_products_count += 1
-                daily_loss = avg_sales * sale.final_price
+                daily_loss = avg_sales * sale.final_price * (sale.profit_margin_pct / 100.0)
                 total_stockout_risk_value += (daily_loss * 7.0)
             
             # Overstock evaluation
@@ -202,7 +213,7 @@ class AnalystAgent:
             func.sum(Sales.quantity_sold).label("units"),
             func.sum(Sales.quantity_sold * Sales.final_price).label("revenue"),
             func.avg(Sales.profit_margin_pct).label("margin")
-        ).join(Sales, Product.product_id == Sales.product_id).group_by(Product.is_organic).all()
+        ).join(Sales, Product.product_id == Sales.product_id).filter(Sales.date >= start_date, Sales.date <= end_date).group_by(Product.is_organic).all()
 
         organic_performance = {}
         for row in organic_agg:
@@ -218,12 +229,13 @@ class AnalystAgent:
             Product.category,
             func.sum(Sales.quantity_sold).label("units"),
             func.sum(Sales.quantity_sold * Sales.final_price).label("revenue")
-        ).join(Sales, Product.product_id == Sales.product_id).group_by(Product.category).all()
+        ).join(Sales, Product.product_id == Sales.product_id).filter(Sales.date >= start_date, Sales.date <= end_date).group_by(Product.category).all()
 
         category_performance = []
         for row in category_agg:
             cat_name = row.category or "General"
             margin = 15.0
+            latest_date = self.db.query(func.max(Sales.date)).filter(Sales.date <= end_date).scalar()
             if latest_date:
                 since_date = latest_date - timedelta(days=30)
                 rolling_cat_rev = self.db.query(
@@ -269,7 +281,7 @@ class AnalystAgent:
             func.count(Sales.id).label("txn_count"),
             func.sum(Sales.quantity_sold).label("units"),
             func.avg(Sales.discount_pct).label("avg_discount")
-        ).group_by(Sales.offer_type).all()
+        ).filter(Sales.date >= start_date, Sales.date <= end_date).group_by(Sales.offer_type).all()
 
         promo_performance = []
         for row in promo_agg:
@@ -305,4 +317,94 @@ class AnalystAgent:
             "category_performance": sorted(category_performance, key=lambda x: x["revenue"], reverse=True),
             "promotional_lift": sorted(promo_performance, key=lambda x: x["units_sold"], reverse=True),
             "analyst_advisory": action_plan
+        }
+
+    def get_combo_bundles(self) -> dict:
+        """
+        Generates GNN-driven combo bundles pairing overstocked items with their highly associated basket partners.
+        """
+        from backend.core.ml_models.recommendation.recommend import get_recommendations
+        
+        # 1. Fetch latest active stocks to calculate carrying cost and identify top overstocks
+        latest_sales_subquery = self.db.query(
+            Sales.product_id,
+            func.max(Sales.id).label("max_id")
+        ).group_by(Sales.product_id).subquery()
+
+        active_stocks = self.db.query(
+            Sales,
+            ProductFeatures.avg_daily_sales
+        ).join(
+            latest_sales_subquery,
+            Sales.id == latest_sales_subquery.c.max_id
+        ).outerjoin(
+            ProductFeatures,
+            Sales.product_id == ProductFeatures.product_id
+        ).all()
+
+        overstocks = []
+        for sale, avg_daily_sales in active_stocks:
+            avg_sales = float(avg_daily_sales) if avg_daily_sales else 1.0
+            
+            # Overstock threshold is stock > 30 days of sales
+            standard_30d = avg_sales * 30
+            if sale.stock > standard_30d:
+                excess = sale.stock - standard_30d
+                holding_cost = ((excess * sale.final_price * 0.15) / 12.0)
+                
+                # Fetch product metadata to get name
+                product = self.db.query(Product).filter(Product.product_id == sale.product_id).first()
+                p_name = product.product_name if product else f"Product #{sale.product_id}"
+                
+                overstocks.append({
+                    "product_id": sale.product_id,
+                    "product_name": p_name,
+                    "category": sale.category or "General",
+                    "stock_level": sale.stock,
+                    "avg_price": sale.final_price,
+                    "holding_cost": holding_cost
+                })
+
+        # Sort overstocks descending by holding cost
+        overstocks.sort(key=lambda x: x["holding_cost"], reverse=True)
+        top_overstocks = overstocks[:5]  # Top 5 overstocks
+
+        bundles = []
+        for ov in top_overstocks:
+            # Get GNN-based partner recommendation for the overstock product
+            rec_result = get_recommendations(self.db, ov["product_id"], top_n=1)
+            recs = rec_result.get("recommendations", [])
+            strategy = rec_result.get("strategy", "GNN Model Traversal")
+            
+            if recs:
+                partner = recs[0]
+                
+                # Recommended 15% discount for the combo
+                discount_pct = 15.0
+                original_total = ov["avg_price"] + partner["unit_price"]
+                bundle_price = round(original_total * 0.85, 2)
+                
+                bundles.append({
+                    "overstock_product": {
+                        "product_id": ov["product_id"],
+                        "product_name": ov["product_name"],
+                        "category": ov["category"],
+                        "stock_level": ov["stock_level"],
+                        "avg_price": ov["avg_price"],
+                        "holding_cost": round(ov["holding_cost"], 2)
+                    },
+                    "partner_product": {
+                        "product_id": partner["product_id"],
+                        "product_name": partner["product_name"],
+                        "unit_price": partner["unit_price"]
+                    },
+                    "bundle_price": bundle_price,
+                    "discount_pct": discount_pct,
+                    "original_total": round(original_total, 2),
+                    "strategy": strategy
+                })
+
+        return {
+            "status": "success",
+            "bundles": bundles
         }

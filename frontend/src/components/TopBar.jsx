@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { useProducts } from '../hooks/useApi';
 
-const tabs = ['Overview', 'Inventory', 'Demand', 'Reports'];
-
 const TopBar = ({ selectedProductId, onProductChange, isRetailMode, setIsRetailMode }) => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const { products } = useProducts();
+  const { products } = useProducts(true);
 
   return (
     <header style={{
@@ -135,12 +133,12 @@ const TopBar = ({ selectedProductId, onProductChange, isRetailMode, setIsRetailM
             onMouseLeave={e => e.currentTarget.style.borderColor = dropdownOpen ? 'var(--primary)' : 'rgba(99, 102, 241, 0.3)'}
           >
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {products.find(p => p.product_id.toString() === selectedProductId.toString()) ? (
+              {selectedProductId && products.find(p => p.product_id?.toString() === selectedProductId?.toString()) ? (
                 <>
                   <span style={{ color: 'var(--primary)', fontWeight: 850, marginRight: '0.5rem' }}>
-                    SKU #{products.find(p => p.product_id.toString() === selectedProductId.toString())?.product_id}
+                    SKU #{products.find(p => p.product_id?.toString() === selectedProductId?.toString())?.product_id}
                   </span>
-                  {products.find(p => p.product_id.toString() === selectedProductId.toString())?.product_name}
+                  {products.find(p => p.product_id?.toString() === selectedProductId?.toString())?.product_name}
                 </>
               ) : 'Select Store Product...'}
             </span>
@@ -180,18 +178,18 @@ const TopBar = ({ selectedProductId, onProductChange, isRetailMode, setIsRetailM
                     e.currentTarget.style.color = 'white';
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.background = selectedProductId.toString() === p.product_id.toString() ? 'rgba(59,130,246,0.05)' : 'transparent';
-                    e.currentTarget.style.color = selectedProductId.toString() === p.product_id.toString() ? 'white' : 'var(--on-surface-variant)';
+                    e.currentTarget.style.background = selectedProductId?.toString() === p.product_id?.toString() ? 'rgba(59,130,246,0.05)' : 'transparent';
+                    e.currentTarget.style.color = selectedProductId?.toString() === p.product_id?.toString() ? 'white' : 'var(--on-surface-variant)';
                   }}
                   style={{
                     padding: '0.75rem 1.15rem',
                     borderRadius: '0.65rem',
                     fontSize: '0.8125rem',
-                    color: selectedProductId.toString() === p.product_id.toString() ? 'white' : 'var(--on-surface-variant)',
+                    color: selectedProductId?.toString() === p.product_id?.toString() ? 'white' : 'var(--on-surface-variant)',
                     cursor: 'pointer',
                     transition: 'all 0.15s',
-                    fontWeight: selectedProductId.toString() === p.product_id.toString() ? 800 : 500,
-                    background: selectedProductId.toString() === p.product_id.toString() ? 'rgba(59,130,246,0.05)' : 'transparent',
+                    fontWeight: selectedProductId?.toString() === p.product_id?.toString() ? 800 : 500,
+                    background: selectedProductId?.toString() === p.product_id?.toString() ? 'rgba(59,130,246,0.05)' : 'transparent',
                     display: 'flex',
                     alignItems: 'center'
                   }}

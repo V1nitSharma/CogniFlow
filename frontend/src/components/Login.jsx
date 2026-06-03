@@ -10,7 +10,7 @@ const Login = ({ onLoginSuccess }) => {
   const [nameInput, setNameInput] = useState('');
   
   // Custom Google Client ID (configurable or standard sandbox client)
-  const GOOGLE_CLIENT_ID = "1062534575990-pbk46q401f80esb7m3v5s4m7c2t3s4q5.apps.googleusercontent.com"; // Standard sandbox fallback
+  const GOOGLE_CLIENT_ID = process.env.REACT_APP_GOOGLE_CLIENT_ID || "1062534575990-pbk46q401f80esb7m3v5s4m7c2t3s4q5.apps.googleusercontent.com"; // Standard sandbox fallback
 
   useEffect(() => {
     // 1. Inject the Google accounts script dynamically

@@ -48,28 +48,9 @@ class ScoutAgent:
         }
 
     def _apply_realistic_pricing(self, price, category):
-        """Ensures pricing fits retail reality."""
-        bounds = {
-            'produce': (0.5, 5.0),
-            'dairy': (1.0, 10.0),
-            'meat': (5.0, 40.0),
-            'bakery': (1.0, 12.0),
-            'beverages': (1.0, 15.0),
-            'alcohol': (5.0, 100.0),
-            'household': (2.0, 30.0),
-            'beauty': (5.0, 50.0),
-            'baby': (2.0, 40.0),
-            'snacks': (1.0, 8.0)
-        }
-        
-        low, high = 1.0, 20.0
-        for key, (l, h) in bounds.items():
-            if key in category.lower():
-                low, high = l, h
-                break
-        
-        if price < low or price > high:
-            import random
-            return round(random.uniform(low, (low + high) / 2), 2)
-        
+        """Ensures pricing fits retail reality in INR."""
+        # The new dataset has real prices in INR ranging from ~10 to 1000.
+        # We should allow these prices instead of forcing them into dollar-scale limits.
+        if price is None or price <= 0.0:
+            return 10.0
         return round(price, 2)

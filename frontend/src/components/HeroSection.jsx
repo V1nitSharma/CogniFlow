@@ -145,7 +145,6 @@ const HeroSection = ({ data, loading, isRetailMode, onProductChange }) => {
               maxHeight: '300px',
               overflowY: 'auto',
               borderRadius: '0.75rem',
-              border: '1px solid rgba(66,71,84,0.4)',
               padding: '0.5rem',
               zIndex: 20,
               background: '#0a192f',

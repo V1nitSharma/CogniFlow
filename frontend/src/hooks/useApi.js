@@ -1,16 +1,17 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000/api';
+const API_BASE_URL = process.env.REACT_APP_API_URL || `http://${window.location.hostname}:8000/api`;
 
-export const useProducts = () => {
+export const useProducts = (volatileOnly = false) => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const fetchProducts = async () => {
     try {
-      const response = await axios.get(`${API_BASE_URL}/products/`);
+      const url = volatileOnly ? `${API_BASE_URL}/products/?volatile_only=true` : `${API_BASE_URL}/products/`;
+      const response = await axios.get(url);
       setProducts(response.data.products || []);
     } catch (err) {
       setError(err);
@@ -76,4 +77,28 @@ export const useGlobalReport = () => {
   }, []);
 
   return { report, loading, error, refetch: fetchReport };
+};
+
+export const useComboBundles = () => {
+  const [bundles, setBundles] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchBundles = async () => {
+    setLoading(true);
+    try {
+      const response = await axios.get(`${API_BASE_URL}/analyst/bundles`);
+      setBundles(response.data.bundles || []);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchBundles();
+  }, []);
+
+  return { bundles, loading, error, refetch: fetchBundles };
 };

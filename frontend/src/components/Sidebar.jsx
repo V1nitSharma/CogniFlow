@@ -1,11 +1,14 @@
 import React, { useState } from 'react';
 import { useProducts } from '../hooks/useApi';
 
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000/api';
+
 const navItems = [
   { icon: 'insights', label: 'Intelligence' },
   { icon: 'smart_toy', label: 'Agents' },
   { icon: 'terminal', label: 'Reports' },
   { icon: 'admin_panel_settings', label: 'Manager' },
+  { icon: 'query_stats', label: 'Business Analyst' },
 ];
 
 const Sidebar = ({ selectedProductId, onProductChange, activePage, onPageChange, user, onLogout }) => {
@@ -187,7 +190,7 @@ const Sidebar = ({ selectedProductId, onProductChange, activePage, onPageChange,
               const originalContent = btn.innerHTML;
               btn.innerText = 'Syncing...';
               try {
-                await fetch('http://localhost:8000/api/ingest/sync', { method: 'POST' });
+                await fetch(`${API_BASE_URL}/ingest/sync`, { method: 'POST' });
                 btn.innerText = 'Complete';
                 setTimeout(() => btn.innerHTML = originalContent, 2000);
               } catch (e) {

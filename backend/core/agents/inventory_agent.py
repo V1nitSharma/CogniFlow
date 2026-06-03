@@ -38,7 +38,7 @@ class InventoryAgent:
         elif historical_avg == 0 and forecasted_demand > 0:
             action = "NEW PRODUCT / ALLOCATE INITIAL STOCK"
             reason = f"No historical data. Initializing with {int(round(forecasted_demand))} unit demand forecast."
-            final_restock = max(10, round(reorder_point * 1.5))
+            final_restock = round(reorder_point * 1.5)
         elif forecasted_demand > historical_avg * 1.10:
             # Detects any growth above 10% as a Surge
             action = "SURGE / GROWTH ALERT"

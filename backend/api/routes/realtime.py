@@ -74,6 +74,8 @@ def simulate_sale_endpoint(
         })
         
         return res
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -105,6 +107,8 @@ def simulate_restock_endpoint(
         })
         
         return res
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -131,6 +135,126 @@ async def sse_alerts_stream():
             unsubscribe(queue)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@router.post("/bulk-simulate-restock")
+def bulk_simulate_restock(
+    target_stockout_count: int = 12,
+    db: Session = Depends(get_db)
+):
+    try:
+        from sqlalchemy import func
+        from backend.data_layer.database.models import Sales, Product
+        from backend.core.feature_pipeline.processor import run_feature_pipeline
+        from backend.infra.cache.cache_service import market_cache
+        
+        # 1. Identify current stockout products
+        latest_sales_subquery = db.query(
+            Sales.product_id,
+            func.max(Sales.id).label("max_id")
+        ).group_by(Sales.product_id).subquery()
+
+        latest_sales = db.query(Sales).join(
+            latest_sales_subquery,
+            Sales.id == latest_sales_subquery.c.max_id
+        ).all()
+        
+        stockout_records = []
+        for sale in latest_sales:
+            if sale.stock <= sale.reorder_level:
+                stockout_records.append(sale)
+                
+        total_stockouts = len(stockout_records)
+        print(f"[BULK RESTOCK] Found {total_stockouts} active stockouts.")
+        
+        if total_stockouts <= target_stockout_count:
+            return {
+                "status": "success",
+                "message": f"Active stockouts ({total_stockouts}) are already under or equal to target ({target_stockout_count}).",
+                "resolved_count": 0
+            }
+            
+        # 2. Pick target_stockout_count products to keep as stockouts
+        stockouts_to_keep = random.sample(stockout_records, k=target_stockout_count)
+        keep_product_ids = {s.product_id for s in stockouts_to_keep}
+        
+        # Force keep products to have low stock (0 to 5)
+        for s in stockouts_to_keep:
+            s.stock = random.randint(0, 5)
+            db.query(Sales).filter(Sales.product_id == s.product_id).update({Sales.stock: s.stock})
+            
+        # 3. Restock the other products
+        resolved_ids = []
+        resolved_quantities = []
+        
+        for sale in stockout_records:
+            if sale.product_id in keep_product_ids:
+                continue
+                
+            # Restock quantity: reorder_level + random.randint(45, 95)
+            quantity = sale.reorder_level + random.randint(45, 95)
+            added_qty = quantity - sale.stock
+            # Update stock in all sales records
+            db.query(Sales).filter(Sales.product_id == sale.product_id).update({Sales.stock: quantity})
+            
+            resolved_ids.append(sale.product_id)
+            resolved_quantities.append(added_qty)
+            
+            # Fetch product details for alerts
+            product = db.query(Product).filter(Product.product_id == sale.product_id).first()
+            p_name = product.product_name if product else f"Product #{sale.product_id}"
+            
+            # Add live alerts for the first 15 resolved products (to avoid spamming/lagging)
+            if len(resolved_ids) <= 15:
+                msg = f"Replenished stock for {p_name} by +{added_qty} units. New stock: {quantity}."
+                add_live_alert(event_type="replenishment", message=msg, product_id=sale.product_id, product_name=p_name)
+                # Broadcast replenishment event
+                broadcast_alert({
+                    "event": "restock",
+                    "data": {
+                        "status": "success",
+                        "product_id": sale.product_id,
+                        "product_name": p_name,
+                        "added_qty": added_qty,
+                        "new_stock": quantity
+                    }
+                })
+                
+            market_cache.delete(sale.product_id)
+            
+        db.commit()
+        
+        # Add a summary alert for the bulk replenishment
+        summary_msg = f"Bulk Restock System: Successfully processed virtual store replenishment orders for {len(resolved_ids)} products. {target_stockout_count} products remain in critical stockout."
+        add_live_alert(event_type="replenishment", message=summary_msg, product_id=0, product_name="Bulk Restock System")
+        broadcast_alert({
+            "event": "restock",
+            "data": {
+                "status": "success",
+                "product_id": 0,
+                "product_name": "Bulk Restock System",
+                "added_qty": sum(resolved_quantities),
+                "new_stock": 0,
+                "message": summary_msg
+            }
+        })
+        
+        # 4. Run the feature pipeline for all affected products in bulk
+        print(f"[BULK RESTOCK] Running feature pipeline for {len(resolved_ids) + len(keep_product_ids)} products...")
+        run_feature_pipeline(db, resolved_ids + list(keep_product_ids))
+        print("[BULK RESTOCK] Feature pipeline finished successfully.")
+        
+        return {
+            "status": "success",
+            "message": f"Successfully simulated restock for {len(resolved_ids)} products.",
+            "resolved_count": len(resolved_ids),
+            "remaining_stockouts": target_stockout_count
+        }
+    except Exception as e:
+        db.rollback()
+        import traceback
+        print(f"[BULK RESTOCK] Error: {e}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
 
 # --- BACKGROUND AUTO-SIMULATION DAEMON ---
 
