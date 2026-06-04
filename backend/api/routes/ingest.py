@@ -10,6 +10,9 @@ from backend.data_layer.ingestion.api import ingest_sale_record
 from backend.data_layer.database.models import Sales, Product
 from backend.api.utils.flexible_ingest import process_external_csv
 from backend.core.feature_pipeline.processor import run_feature_pipeline
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 

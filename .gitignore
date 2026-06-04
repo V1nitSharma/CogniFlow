@@ -34,6 +34,7 @@ dist/
 
 # PostgreSQL dumps / backups
 *.sql
+!backend/data_layer/database/schema.sql
 *.dump
 
 # ===============================
@@ -103,6 +104,9 @@ Thumbs.db
 # ===============================
 *.tmp
 *.temp
+
+
+.pytest_cache/
 
 # ===============================
 # 📦 CogniFlow Custom Exclusions

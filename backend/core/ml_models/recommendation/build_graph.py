@@ -8,8 +8,9 @@ def build_product_graph(db: Session, limit=50000):
     Fetches sales data and builds an edge list for products bought in the same order.
     """
     print("Fetching data for graph construction...")
+    from sqlalchemy import text
     df = pd.read_sql(
-        f"SELECT product_id, order_id FROM sales LIMIT {limit}",
+        text(f"SELECT product_id, order_id FROM sales LIMIT {limit}"),
         db.get_bind()
     )
     

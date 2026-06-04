@@ -9,13 +9,14 @@ def train_recommendation_model(db: Session, epochs: int = 20):
     print("Training Recommendation GNN Model...")
     
     # 1. Fetch sales transactions for GNN co-occurrence mapping
+    from sqlalchemy import text
     query = """
         SELECT product_id, order_id 
         FROM sales 
         WHERE order_id IS NOT NULL 
         LIMIT 100000
     """
-    df = pd.read_sql(query, db.get_bind())
+    df = pd.read_sql(text(query), db.get_bind())
     
     if df.empty:
         print("No transactions available for GNN training.")

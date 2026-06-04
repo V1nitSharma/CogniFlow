@@ -7,10 +7,11 @@ from datetime import date
 def test_scout_agent_calculations(db):
     """Test that ScoutAgent correctly computes averages and revenue."""
     # Setup data
+    from datetime import timedelta
     p = Product(product_id=601, product_name="Scout Test", aisle_id=1, department_id=1)
     db.add(p)
     db.add(Sales(product_id=601, quantity_sold=10, unit_price=2.0, category="a", date=date.today()))
-    db.add(Sales(product_id=601, quantity_sold=20, unit_price=2.0, category="a", date=date.today()))
+    db.add(Sales(product_id=601, quantity_sold=20, unit_price=2.0, category="a", date=date.today() - timedelta(days=1)))
     db.commit()
     
     agent = ScoutAgent(db)

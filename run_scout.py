@@ -1,3 +1,8 @@
+import sys
+# Reconfigure standard output encoding to handle emojis on Windows
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
 from backend.data_layer.database.connection import SessionLocal
 from backend.core.feature_pipeline.processor import run_feature_pipeline
 

@@ -10,8 +10,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Use the test database created earlier
+from urllib.parse import urlparse, urlunparse
+
 ORIGINAL_DB_URL = os.getenv("DATABASE_URL")
-TEST_DATABASE_URL = ORIGINAL_DB_URL.rsplit('/', 1)[0] + "/cogniflow_test"
+if ORIGINAL_DB_URL:
+    try:
+        url = urlparse(ORIGINAL_DB_URL)
+        TEST_DATABASE_URL = urlunparse(url._replace(path="/cogniflow_test"))
+    except Exception:
+        TEST_DATABASE_URL = ORIGINAL_DB_URL + "_test"
+else:
+    TEST_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/cogniflow_test"
 
 engine = create_engine(TEST_DATABASE_URL)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -19,11 +28,18 @@ TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engin
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_db():
     """Create all tables in the test database once per session."""
+    from sqlalchemy import text
+    with engine.connect() as conn:
+        tables = [
+            "features", "sales", "forecast_history", "products", "users",
+            "agent_memory", "agent_messages", "pipeline_runs", "schema_registry",
+            "system_state", "forecast_feedback"
+        ]
+        for table in tables:
+            conn.execute(text(f"DROP TABLE IF EXISTS {table} CASCADE;"))
+        conn.commit()
     Base.metadata.create_all(bind=engine)
     yield
-    # We could drop all tables here, but often we leave them for inspection 
-    # unless it's a very clean environment.
-    # Base.metadata.drop_all(bind=engine)
 
 @pytest.fixture
 def db():

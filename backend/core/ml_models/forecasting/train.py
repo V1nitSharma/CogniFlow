@@ -30,7 +30,8 @@ def train_demand_model(db: Session, use_tft=True):
         LEFT JOIN features pf ON s.product_id = pf.product_id
         LIMIT 200000
     """
-    df = pd.read_sql(query, db.get_bind())
+    from sqlalchemy import text
+    df = pd.read_sql(text(query), db.get_bind())
     
     if df.empty:
         print("No data for training.")

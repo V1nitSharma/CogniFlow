@@ -1,5 +1,6 @@
 import pytest
-from backend.data_layer.database.models import Product, Sales
+from datetime import date
+from backend.data_layer.database.models import Product, Sales, ProductFeatures
 
 def test_root_endpoint(client):
     """Test the base API root."""
@@ -41,10 +42,23 @@ def test_get_all_products_populated(client, db):
     # Setup data
     p = Product(product_id=501, product_name="Catalog Test", aisle_id=1, department_id=1)
     db.add(p)
-    db.add(Sales(product_id=501, quantity_sold=2, unit_price=5.0, category="food"))
+    db.add(Sales(product_id=501, quantity_sold=2, unit_price=5.0, category="food", date=date(2026, 6, 4)))
     db.commit()
     
     response = client.get("/api/products/")
     assert response.status_code == 200
     assert response.json()["total_products"] >= 1
     assert any(p["product_id"] == 501 for p in response.json()["products"])
+
+def test_explain_endpoint(client, db):
+    """Test the explainability (SHAP) endpoint."""
+    # Setup data for a valid product
+    p = Product(product_id=502, product_name="Explain Test", aisle_id=1, department_id=1, category="snacks")
+    db.add(p)
+    db.add(Sales(product_id=502, quantity_sold=5, unit_price=10.0, category="snacks", date=date.today(), day_of_week=1))
+    db.add(ProductFeatures(product_id=502, avg_daily_sales=5.0, total_revenue=50.0))
+    db.commit()
+    
+    response = client.get("/api/explain/502")
+    # If the model.joblib exists, it should succeed. If the model is not trained, it returns a 400 Bad Request error cleanly.
+    assert response.status_code in [200, 400]

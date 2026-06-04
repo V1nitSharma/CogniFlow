@@ -1,9 +1,0 @@
-{
-  "dependencies": {
-    "@tanstack/react-query": "^5.99.2",
-    "axios": "^1.15.1",
-    "framer-motion": "^12.38.0",
-    "lucide-react": "^1.8.0",
-    "recharts": "^3.8.1"
-  }
-}
