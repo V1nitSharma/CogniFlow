@@ -11,7 +11,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="CogniFlow Retail Intelligence")
+app = FastAPI(title="CogniFlow: Agentic Retail Intelligence")
 
 # Enable CORS for React Frontend
 app.add_middleware(
